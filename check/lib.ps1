@@ -58,10 +58,11 @@ function Cond($type, $name) {
 function All($type, $name, $root = $script:Win) { @($root.FindAll('Descendants', (Cond $type $name))) }
 function One($type, $name, $root = $script:Win) { $root.FindFirst('Descendants', (Cond $type $name)) }
 function Texts { @(All $CT::Text | % { try { $_.Current.Name } catch { } } | ? { $_ }) }
-function WaitFor($what, $sec, [scriptblock]$f) {
-    $t = [Diagnostics.Stopwatch]::StartNew()
-    while ($t.Elapsed.TotalSeconds -lt $sec) { try { $v = & $f; if ($v) { return $v } } catch [CannotTest] { throw } catch { } ; Start-Sleep -Milliseconds 250 }
-    throw "не дождались за $sec с: $what"
+# Имена с wf: блок $wfBody видит переменные этой функции, обычные имена перекрыли бы его собственные
+function WaitFor($wfWhat, $wfSec, [scriptblock]$wfBody) {
+    $wfClock = [Diagnostics.Stopwatch]::StartNew()
+    while ($wfClock.Elapsed.TotalSeconds -lt $wfSec) { try { $wfValue = & $wfBody; if ($wfValue) { return $wfValue } } catch [CannotTest] { throw } catch { } ; Start-Sleep -Milliseconds 250 }
+    throw "не дождались за $wfSec с: $wfWhat"
 }
 
 function Start-Fortochka([string[]]$more = @()) {
