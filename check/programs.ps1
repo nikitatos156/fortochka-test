@@ -39,9 +39,9 @@ Check 'Обновления: обновить одну программу' {
     Press (InRow 'CMake*' $CT::Button 'Обновить'); $q = Idle 400; Shot 'обновлено'; Close-Dialogs; $b = & $v; Must ($a -ne $b) "версия не изменилась: $a; $q"; "$a → $b; $((Texts)[-1])"
 }
 Check 'Встроенные приложения' {
-    TabTo 'Встроенные в Windows'; $m = Act { Press (Button 'Показать приложения') } 180; Shot 'встроенные'
-    $q = { powershell.exe -NoProfile -Command '(Get-AppxPackage Microsoft.BingWeather).PackageFullName' }; if (-not (& $q)) { Skip "на серверной Windows удалять нечего; программа: $m" }
-    Press (InRow 'Погода' $CT::Button 'Удалить'); [void](Answer 'Удалить'); $e = Idle 180; if ($e) { throw $e }; Must (-not (& $q)) 'пакет остался'; "$m; Погода удалена"
+    TabTo 'Встроенные в Windows'; $m = Act { Press (Button 'Показать приложения') } 180; if (InDialog) { throw $m }; Shot 'встроенные'
+    $q = { powershell.exe -NoProfile -Command '(Get-AppxPackage Microsoft.MicrosoftSolitaireCollection).PackageFullName' }; if (-not (& $q)) { Skip "на серверной Windows удалять нечего; программа: $m" }
+    Press (InRow 'Solitaire Collection' $CT::Button 'Удалить'); [void](Answer 'Удалить'); $e = Idle 180; if ($e) { throw $e }; Must (-not (& $q)) 'пакет остался'; "$m; Solitaire удалён"
 }
 Check 'История' { (Journal | % { "$($_.Title): $($_.Detail)" }) -join '; ' }
 Finish

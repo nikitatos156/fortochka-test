@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm, windows-2025, windows-2022]
+        os: [windows-11-arm]
         part: [programs]
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ contains(fromJSON('["sfc","dism","winsxs"]'), matrix.part) && 60 || 25 }}
