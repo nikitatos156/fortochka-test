@@ -28,15 +28,15 @@ Check 'Деинсталлятора нет на диске' {
 }
 Check 'Обновления: поиск через winget' {
     Page 'Программы'; TabTo 'Обновления'; $wg = Get-Command winget -ErrorAction Ignore
-    if ($wg) { winget source update --name winget | Out-Null; winget install --id Notepad++.Notepad++ --version 8.6.9 --exact --source winget --silent --disable-interactivity | select -Last 2 | % { Say "  $_" } }
+    if ($wg) { winget source update --name winget | Out-Null }
     $m = Act { Press (Button 'Найти обновления') } 300; Shot 'обновления'
     if (-not $wg) { Must ($m -like '*Установщик приложений*') "сообщение: $m"; Skip "winget на этой машине нет; программа объяснила: $m" }
     Must ($m -notlike 'ВОПРОС*') $m; Say "  winget напрямую:"; winget upgrade --source winget --disable-interactivity | select -Last 25 | % { Say "  $_" }; $m.Substring(0, [math]::Min(500, $m.Length))
 }
 Check 'Обновления: обновить одну программу' {
     if (-not (Get-Command winget -ErrorAction Ignore)) { Skip 'нет winget' }
-    $v = { (Installed | ? DisplayName -like 'Notepad++*' | select -First 1).DisplayVersion }; $a = & $v; Must $a 'Notepad++ не поставился'
-    Press (InRow 'Notepad++*' $CT::Button 'Обновить'); $q = Idle 400; Shot 'обновлено'; Close-Dialogs; $b = & $v; Must ($a -ne $b) "версия не изменилась: $a; $q"; "$a → $b; $((Texts)[-1])"
+    $v = { (Installed | ? DisplayName -like 'CMake*' | select -First 1).DisplayVersion }; $a = & $v; Must $a 'CMake нет'
+    Press (InRow 'CMake*' $CT::Button 'Обновить'); $q = Idle 400; Shot 'обновлено'; Close-Dialogs; $b = & $v; Must ($a -ne $b) "версия не изменилась: $a; $q"; "$a → $b; $((Texts)[-1])"
 }
 Check 'Встроенные приложения' {
     TabTo 'Встроенные в Windows'; $m = Act { Press (Button 'Показать приложения') } 180; Shot 'встроенные'
