@@ -8,6 +8,15 @@ Add-Type -Namespace Fx -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+public delegate bool EnumProc(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+public static IntPtr DialogOf(uint pid) { IntPtr r = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64); if (p == pid && s.ToString() == "#32770" && IsWindowVisible(h)) { r = h; return false; } return true; }, IntPtr.Zero); return r; }
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 '@
 [void][Fx.Win]::SetProcessDPIAware()
 $AE = [Windows.Automation.AutomationElement]
@@ -125,6 +134,8 @@ function Press($el) {
     if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); return }
     if ($el.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); return }
     if ($el.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select(); return }
+    # обычные кнопки Windows без UI Automation: BM_CLICK
+    if ($el.Current.NativeWindowHandle) { [void][Fx.Win]::PostMessage([IntPtr]$el.Current.NativeWindowHandle, 0xF5, 0, 0); return }
     throw "на «$($el.Current.Name)» нельзя нажать"
 }
 function Page($name) {
@@ -167,11 +178,10 @@ function Drive-Uninstaller([string[]]$yes, $sec = 240) {
 }
 # Стандартное окно Windows «Выбор папки»
 function Pick-Folder($path) {
-    $c = [Windows.Automation.AndCondition]::new((Cond $CT::Window $null), [Windows.Automation.PropertyCondition]::new($AE::ClassNameProperty, '#32770'))
-    $d = WaitFor 'окно выбора папки' 20 { $x = $script:Win.FindFirst('Descendants', $c); if ($x) { $x } else { $AE::RootElement.FindFirst('Children', $c) } }
-    $id = { param($i) $d.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $i)) }
-    $e = WaitFor 'поле папки' 10 { & $id '1152' }; $e.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path); Start-Sleep -Milliseconds 300
-    Press (& $id '1'); Start-Sleep 2
+    $d = WaitFor 'окно выбора папки' 30 { $h = [Fx.Win]::DialogOf($script:App.Id); if ($h -ne 0 -and [Fx.Win]::GetDlgItem($h, 1152) -ne 0) { $h } }
+    Start-Sleep 2; [void][Fx.Win]::SendMessage([Fx.Win]::GetDlgItem($d, 1152), 0xC, 0, $path); Start-Sleep -Milliseconds 400; ShotScreen "выбор-папки-$($Results.Count)"
+    [void][Fx.Win]::PostMessage([Fx.Win]::GetDlgItem($d, 1), 0xF5, 0, 0)
+    WaitFor 'закрытие окна выбора' 15 { [Fx.Win]::DialogOf($script:App.Id) -eq 0 } | Out-Null
 }
 # Точный режим запуска службы, как его видит сам диспетчер служб
 function Svc($n) {

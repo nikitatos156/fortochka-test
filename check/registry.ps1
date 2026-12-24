@@ -1,11 +1,11 @@
 # Автозагрузка и лишние записи реестра
 . "$PSScriptRoot/lib.ps1"
 $run = 'Software\Microsoft\Windows\CurrentVersion\Run'; $un = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
-Set-ItemProperty "HKCU:\$run" FxUser 'C:\Windows\notepad.exe /x'; Set-ItemProperty "HKLM:\$run" FxAll 'C:\Windows\notepad.exe'
-$lnk = [Environment]::GetFolderPath('Startup') + '\Блокнот.lnk'; New-Item -ItemType Directory -Force (Split-Path $lnk) | Out-Null; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = 'C:\Windows\notepad.exe'; $s.Save()
+New-Item "HKCU:\$run" -ErrorAction Ignore | Out-Null; Set-ItemProperty "HKCU:\$run" FxUser 'C:\Windows\notepad.exe /x'; Set-ItemProperty "HKLM:\$run" FxAll 'C:\Windows\notepad.exe'
+$lnk = [Environment]::GetFolderPath('Startup') + '\Notepad fx.lnk'; New-Item -ItemType Directory -Force (Split-Path $lnk) | Out-Null; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = 'C:\Windows\notepad.exe'; $s.Save()
 $ap = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
 Start-Fortochka; Page 'Автозагрузка'; Shot 'автозагрузка'
-foreach ($c in @('FxUser', "HKCU:\$ap\Run", 'FxUser'), @('FxAll', "HKLM:\$ap\Run", 'FxAll'), @('Блокнот', "HKCU:\$ap\StartupFolder", 'Блокнот.lnk')) {
+foreach ($c in @('FxUser', "HKCU:\$ap\Run", 'FxUser'), @('FxAll', "HKLM:\$ap\Run", 'FxAll'), @('Notepad fx', "HKCU:\$ap\StartupFolder", 'Notepad fx.lnk')) {
     Check "Автозагрузка: $($c[0]) выключается и включается" {
         $st = { (gp $c[1] -ErrorAction Ignore).($c[2])[0] }; Press (Switch-Of $c[0]); Start-Sleep 1; $off = & $st; Press (Switch-Of $c[0]); Start-Sleep 1; $on = & $st
         Must ($off % 2 -eq 1 -and $on % 2 -eq 0) "байт: $off, потом $on"; 'запись StartupApproved как у Диспетчера задач'

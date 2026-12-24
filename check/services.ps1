@@ -19,7 +19,7 @@ function Snap {
     }
     $s
 }
-function Diff($a, $b) { @(@($a.Keys) + @($b.Keys) | select -Unique | ? { $a[$_] -ne $b[$_] } | % { "$($_ -replace '^HK(CU|LM):.*\\(?=[^\\]+\\[^\\]*$)','…\'): $(if ($null -eq $a[$_]) {'нет'} else {$a[$_]}) → $(if ($null -eq $b[$_]) {'нет'} else {$b[$_]})" }) }
+function Diff($a, $b) { @(@($a.Keys) + @($b.Keys) | % { [string]$_ } | sort -Unique | ? { $a[$_] -ne $b[$_] } | % { "$($_ -replace '^HK(CU|LM):.*\\(?=[^\\]+\\[^\\]*$)','…\'): $(if ($null -eq $a[$_]) {'нет'} else {$a[$_]}) → $(if ($null -eq $b[$_]) {'нет'} else {$b[$_]})" }) }
 
 Start-Fortochka; Page 'Настройки Windows'; Shot 'настройки-до'
 $titles = @(All $null | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | % { $_.Current.Name } | ? { $_ })

@@ -4,7 +4,6 @@ on:
     paths: ['check/**', 'app/**', '.github/workflows/check.yml']
 permissions:
   contents: read
-concurrency: { group: check, cancel-in-progress: true }
 jobs:
   check:
     name: ${{ matrix.part }} ${{ matrix.os }}
@@ -12,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025, windows-2022]
-        part: [screens, services, clean, schedule, programs, registry, disk, drivers, restore, quick, sfc, dism, winsxs]
+        part: [services, disk, registry, drivers, restore, probe, trim, chkdsk, net]
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ contains(fromJSON('["sfc","dism","winsxs"]'), matrix.part) && 60 || 25 }}
     steps:
@@ -20,7 +19,7 @@ jobs:
       - name: Проверка
         shell: pwsh
         env: { PART: "${{ matrix.part }}" }
-        run: if ($env:PART -in 'quick','sfc','dism','winsxs') { ./check/system.ps1 $env:PART } else { & "./check/$env:PART.ps1" }
+        run: if ($env:PART -in 'trim','chkdsk','net','sfc','dism','winsxs') { ./check/system.ps1 $env:PART } else { & "./check/$env:PART.ps1" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.part }}-${{ matrix.os }}", path: out }

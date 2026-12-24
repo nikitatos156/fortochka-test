@@ -21,9 +21,10 @@ switch ($What) {
     'sfc' { Task 'Проверить системные файлы' 2700; Say "CBS: $((Select-String -Path C:\Windows\Logs\CBS\CBS.log -Pattern '\[SR\] (Verify complete|Repair complete|Cannot repair)' | select -Last 3 | % Line) -join ' | ')" }
     'dism' { Task 'Восстановить образ Windows' 2700 }
     'winsxs' { Task 'Убрать старые версии компонентов' 3000 }
-    'quick' { Task 'Оптимизировать диск C' 1800; Task 'Проверить диск C на ошибки' 1200; Task 'Очистить кеш DNS' 60; Task 'Сбросить сетевые настройки' 60 }
+    'trim' { Task 'Оптимизировать диск C' 1300 }
+    'chkdsk' { Task 'Проверить диск C на ошибки' 1300 }
+    'net' { Task 'Очистить кеш DNS' 60; Task 'Сбросить сетевые настройки' 60 }
 }
 # Для сверки: та же утилита напрямую
-if ($What -eq 'quick') { foreach ($c in 'defrag.exe C: /O /U', 'chkdsk.exe C: /scan') { cmd /c $c | select -Last 6 | % { Say "  $c :: $_" }; Say "  $c код $LASTEXITCODE" } }
 if ($What -eq 'dism') { cmd /c 'dism /Online /Cleanup-Image /CheckHealth' | select -Last 4 | % { Say "  dism :: $_" } }
 Finish

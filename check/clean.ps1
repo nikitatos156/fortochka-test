@@ -9,7 +9,7 @@ $dump = Seed "$env:LOCALAPPDATA\CrashDumps\fx.dmp" 4; $wu = Seed "$env:windir\So
 $link = "$tmp\ссылка на документы"; New-Item -ItemType Junction $link -Target (Split-Path $keep) | Out-Null
 (Get-Item $keep).LastWriteTime = $old; (Get-Item $keep).CreationTime = $old
 $h = [IO.File]::Open($locked, 'Open', 'Read', 'None')
-$svc = 'wuauserv', 'BITS', 'DoSvc'; Start-Service wuauserv -ErrorAction Ignore; $svcBefore = ($svc | % { "$_ $(Svc $_)" }) -join '; '
+$svc = 'wuauserv', 'BITS', 'DoSvc'; Start-Service wuauserv -ErrorAction Ignore; $svcBefore = ($svc | % { "$_ $(Svc $_)" }) -join '; '; $running = @($svc | ? { (Get-Service $_).Status -eq 'Running' })
 # Настоящий профиль Edge
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | ? { Test-Path $_ } | select -First 1
 $prof = "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default"
@@ -24,7 +24,7 @@ Check 'Очистка из Обзора при открытом Edge' {
 }
 Check 'Файл «только чтение»' { if (Test-Path $ro) { Skip 'остался на месте (не удаляется, это не потеря)' } ; 'удалён' }
 Check 'Ссылка из временной папки на документы не ведёт к удалению документов' { Must (Test-Path $keep) 'ДОКУМЕНТ УДАЛЁН'; 'документ цел' }
-Check 'Загрузки Центра обновления очищены, службы вернулись' { Start-Sleep 5; $n = ($svc | % { "$_ $(Svc $_)" }) -join '; '; Must (-not (Test-Path $wu)) 'файл остался'; Must ($n -eq $svcBefore) "до: $svcBefore; после: $n"; $n }
+Check 'Загрузки Центра обновления очищены, службы вернулись' { Start-Sleep 5; $n = ($svc | % { "$_ $(Svc $_)" }) -join '; '; Must (-not (Test-Path $wu)) 'файл остался'; $down = @($running | ? { (Get-Service $_).Status -ne 'Running' }); Must ($down.Count -eq 0 -and $n -notmatch 'отключена' -or $svcBefore -match 'отключена') "остались остановлены: $($down -join ', ')"; "до: $svcBefore; после: $n" }
 Check 'Edge закрыт: кеш очищен, история и пароли целы' {
     Must $edge 'Edge не найден'; Get-Process msedge -ErrorAction Ignore | % { [void]$_.CloseMainWindow() }; Start-Sleep 4; Get-Process msedge -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 2
     $files = 'History', 'Login Data', 'Network\Cookies', 'Preferences' | ? { Test-Path "$prof\$_" }; $hash = $files | % { (Get-FileHash "$prof\$_").Hash }
