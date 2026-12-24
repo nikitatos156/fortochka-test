@@ -18,7 +18,7 @@ Check 'Чистая машина: что программа считает ли�
 Check 'Запись об удалённой программе удаляется и возвращается из «Истории»' {
     New-Item "HKCU:\$un\FxGhost" -Force | Out-Null; Set-ItemProperty "HKCU:\$un\FxGhost" DisplayName 'Призрак'; Set-ItemProperty "HKCU:\$un\FxGhost" UninstallString 'C:\Program Files\Нет такой\un.exe /S'; Set-ItemProperty "HKCU:\$un\FxGhost" EstimatedSize 77 -Type DWord
     Set-ItemProperty "HKCU:\$run" FxGhost '"C:\Program Files\Нет такой\a.exe" /min'; $a = Snap
-    Act { Press (Button 'Проверить реестр') } 180 | Out-Null; Shot 'реестр-призрак'; Press (Button 'Удалить * запис*'); $q = Answer 'Удалить'; $e = Idle 120; Close-Dialogs; $b = Snap
+    Act { Press (Button 'Проверить реестр') } 180 | Out-Null; Shot 'реестр-призрак'; Press (Button 'Удалить *запис*'); $q = Answer 'Удалить'; $e = Idle 120; Close-Dialogs; $b = Snap
     $gone = @($a.Keys | ? { -not $b.Contains($_) }); $gone | % { Say "  УДАЛЕНО $_" }; Must (-not (Test-Path "HKCU:\$un\FxGhost")) "не удалилось; $q; $e"; Must (Test-Path $lnk) 'пропал ярлык'
     Must ($b.Contains("HKCU:\$run|FxUser") -and $b.Contains("HKLM:\$run|FxAll")) 'УДАЛЕНА рабочая запись автозагрузки'
     Page 'История'; Press (Button 'Вернуть'); [void](Answer 'Вернуть'); $e = Idle 60; if ($e) { throw $e }; $c = Snap; $miss = @($a.Keys | ? { -not $c.Contains($_) }); Must ($miss.Count -eq 0) "не вернулось: $($miss -join '; ')"

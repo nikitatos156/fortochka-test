@@ -19,7 +19,7 @@ function Snap {
     }
     $s
 }
-function Diff($a, $b) { @(@($a.Keys) + @($b.Keys) | % { [string]$_ } | sort -Unique | ? { $a[$_] -ne $b[$_] } | % { "$($_ -replace '^HK(CU|LM):.*\\(?=[^\\]+\\[^\\]*$)','…\'): $(if ($null -eq $a[$_]) {'нет'} else {$a[$_]}) → $(if ($null -eq $b[$_]) {'нет'} else {$b[$_]})" }) }
+function Changes($a, $b) { @(@($a.Keys) + @($b.Keys) | % { [string]$_ } | sort -Unique | ? { $a[$_] -ne $b[$_] } | % { "$($_ -replace '^HK(CU|LM):.*\\(?=[^\\]+\\[^\\]*$)','…\'): $(if ($null -eq $a[$_]) {'нет'} else {$a[$_]}) → $(if ($null -eq $b[$_]) {'нет'} else {$b[$_]})" }) }
 
 Start-Fortochka; Page 'Настройки Windows'; Shot 'настройки-до'
 $titles = @(All $null | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | % { $_.Current.Name } | ? { $_ })
@@ -32,9 +32,9 @@ foreach ($t in $titles) {
     Check "Включить «$t»" {
         $a = Snap; Press $sw; Start-Sleep -Milliseconds 700
         WaitFor 'переключение' 60 { (InDialog) -or (Switch-Of $t).Current.IsEnabled } | Out-Null
-        if (InDialog) { $d = (Dialog).Text; Close-Dialogs; Must (-not (IsOn (Switch-Of $t))) "ошибка, но переключатель остался включён: $d"; $x = Diff $a (Snap); Must ($x.Count -eq 0) "отказ, но изменилось: $($x -join '; ')"; Skip "Windows отказала, программа честно сказала: $d" }
+        if (InDialog) { $d = (Dialog).Text; Close-Dialogs; Must (-not (IsOn (Switch-Of $t))) "ошибка, но переключатель остался включён: $d"; $x = Changes $a (Snap); Must ($x.Count -eq 0) "отказ, но изменилось: $($x -join '; ')"; Skip "Windows отказала, программа честно сказала: $d" }
         Must (IsOn (Switch-Of $t)) 'переключатель не включился'
-        $d = Diff $a (Snap); Must ($d.Count -gt 0) 'переключатель включён, а в Windows ничего не изменилось'
+        $d = Changes $a (Snap); Must ($d.Count -gt 0) 'переключатель включён, а в Windows ничего не изменилось'
         $changed[$t] = 1; $d -join '; '
     }
 }
@@ -46,10 +46,10 @@ foreach ($t in @($changed.Keys)) {
         WaitFor 'переключение' 60 { (InDialog) -or (Switch-Of $t).Current.IsEnabled } | Out-Null
         if (InDialog) { $d = (Dialog).Text; Close-Dialogs; throw $d }
         Must (-not (IsOn (Switch-Of $t))) 'не выключился'
-        (Diff $a (Snap)) -join '; '
+        (Changes $a (Snap)) -join '; '
     }
 }
-Check 'После возврата всё как до программы' { Start-Sleep 4; $d = Diff $before (Snap); Must ($d.Count -eq 0) ($d -join '; '); 'службы, реестр и питание совпали' }
+Check 'После возврата всё как до программы' { Start-Sleep 4; $d = Changes $before (Snap); Must ($d.Count -eq 0) ($d -join '; '); 'службы, реестр и питание совпали' }
 Check 'Кнопка «Включить советы»' {
     Press (Button 'Включить советы*'); $q = Answer 'Включить'; $e = Idle 90; if ($e) { throw $e }
     $left = @(All $CT::Button | % { $_.Current.Name } | ? { $_ -like 'Включить советы*' }); Must ($left.Count -eq 0) "остались: $left"; Shot 'советы-включены'; "после: DiagTrack $(Svc DiagTrack); MapsBroker $(Svc MapsBroker)"
