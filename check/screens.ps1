@@ -1,8 +1,9 @@
 # Все разделы открываются на настоящей Windows и показывают данные
 . "$PSScriptRoot/lib.ps1"
 Check 'Запуск' { $t = [Diagnostics.Stopwatch]::StartNew(); Start-Fortochka; "окно и осмотр за $([int]$t.Elapsed.TotalSeconds) с" }
-$pages = @(All $CT::ListItem | % { $n = $_.Current.Name; if (-not $n -or $n -like 'Fortochka*') { $n = (One $CT::Text $null $_).Current.Name }; $n })
+$pages = @(All $CT::ListItem | % { (One $CT::Text $null $_).Current.Name })
 Say "Разделы: $($pages -join ', ')"
+Check 'Экранный диктор: понятные имена разделов и кнопок' { $bad = @(All $CT::ListItem) + @(All $CT::Button) | % { $_.Current.Name } | ? { -not $_ -or $_ -match 'Avalonia|Fortochka\.|NavItem' } | % { "$_"[0..60] -join '' }; Must ($bad.Count -eq 0) "диктор прочтёт: $($bad -join ' | ')"; 'есть' }
 $i = 0
 foreach ($p in $pages) {
     $i++

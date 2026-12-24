@@ -12,14 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-11-arm, windows-2025, windows-2022]
-        part: [screens, services]
+        part: [screens, services, clean, schedule, programs, registry, disk, drivers, restore, quick, sfc, dism, winsxs]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ contains(fromJSON('["sfc","dism","winsxs"]'), matrix.part) && 60 || 25 }}
     steps:
       - uses: actions/checkout@v4
       - name: Проверка
         shell: pwsh
-        run: ./check/${{ matrix.part }}.ps1
+        env: { PART: "${{ matrix.part }}" }
+        run: if ($env:PART -in 'quick','sfc','dism','winsxs') { ./check/system.ps1 $env:PART } else { & "./check/$env:PART.ps1" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.part }}-${{ matrix.os }}", path: out }

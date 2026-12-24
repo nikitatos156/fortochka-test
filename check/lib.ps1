@@ -31,8 +31,16 @@ function Check($name, [scriptblock]$body) {
     $Results.Add([pscustomobject]@{ r = $r; name = $name; note = $note })
     Say "@@ $r | $name | $note"
 }
+# Снимки кладём и в журнал: хранилище вложений GitHub доступно не отовсюду
+function Emit-Shots {
+    $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq 'image/jpeg'; $ep = [Drawing.Imaging.EncoderParameters]::new(1); $ep.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]70)
+    Write-Host '::group::Снимки'
+    foreach ($f in Get-ChildItem $Out -Filter *.png | sort LastWriteTime | select -First 40) { $b = [Drawing.Bitmap]::new($f.FullName); $m = [IO.MemoryStream]::new(); $b.Save($m, $enc, $ep); $b.Dispose(); Write-Host "##IMG $($f.BaseName -replace ' ','_') $([Convert]::ToBase64String($m.ToArray()))" }
+    Write-Host '::endgroup::'
+}
 function Finish {
     if ($script:App -and -not $script:App.HasExited) { $script:App.Kill() }
+    Emit-Shots
     $md = "| Итог | Проверка | Что увидели |`n|---|---|---|`n" + (($Results | % { "| $($_.r) | $($_.name) | $($_.note -replace '\r?\n','<br>' -replace '\|','/') |" }) -join "`n")
     if ($env:GITHUB_STEP_SUMMARY) { $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
     $md | Out-File -Encoding utf8 "$Out/results.md"
@@ -104,6 +112,13 @@ function Idle($sec = 60) {
     }
 }
 
+# Нажимает, ждёт конца работы и возвращает новое на экране: сообщение внизу, вопрос или изменившиеся тексты
+function Act([scriptblock]$press, $sec = 60, [switch]$Keep) {
+    $old = Texts; & $press | Out-Null; $q = Idle $sec
+    $new = @(Texts | ? { $_ -notin $old }); $r = if ($q) { "ВОПРОС: $q" } else { $new -join ' // ' }
+    if ($q -and -not $Keep) { Close-Dialogs }
+    $r
+}
 function Press($el) {
     $p = $null
     if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); return }
@@ -130,6 +145,33 @@ function Switch-Of($title) { WaitFor "переключатель «$title»" 15 
 function IsOn($sw) { $sw.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
 function Journal { if (Test-Path "$Data\journal.jsonl") { Get-Content "$Data\journal.jsonl" -Encoding utf8 | % { $_ | ConvertFrom-Json } } }
 
+# Чужие окна: деинсталляторы, выбор папки
+function Windows-Of { @($AE::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ? { try { $_.Current.ControlType -eq $CT::Window -or $_.Current.ClassName -eq '#32770' } catch { } }) }
+# Нажимает кнопки деинсталлятора, пока «Форточка» ждёт. $yes: что нажимать
+function Drive-Uninstaller([string[]]$yes, $sec = 240) {
+    $t = [Diagnostics.Stopwatch]::StartNew(); $log = @(); $calm = 0
+    while ($t.Elapsed.TotalSeconds -lt $sec -and $calm -lt 3) {
+        foreach ($w in Windows-Of) {
+            try {
+                if ($w.Current.ProcessId -in $script:App.Id, $PID -or $w.Current.Name -match 'provisioner|hosted|cmd.exe|Program Manager') { continue }
+                foreach ($b in All $CT::Button $null $w) { $n = $b.Current.Name -replace '&', ''; if ($n -in $yes -and $b.Current.IsEnabled) { $log += "$($w.Current.Name): $n"; Press $b; Start-Sleep -Milliseconds 800; break } }
+            } catch { }
+        }
+        if (InDialog) { break }
+        if (Busy) { $calm = 0 } else { $calm++ }
+        Start-Sleep -Milliseconds 500
+    }
+    if ($calm -lt 3 -and -not (InDialog)) { ShotScreen "завис-$($Results.Count)"; throw "деинсталлятор не закончил за $sec с; окна: $((Windows-Of | % { $_.Current.Name }) -join ' | '); нажато: $($log -join ' > ')" }
+    $log -join ' > '
+}
+# Стандартное окно Windows «Выбор папки»
+function Pick-Folder($path) {
+    $c = [Windows.Automation.AndCondition]::new((Cond $CT::Window $null), [Windows.Automation.PropertyCondition]::new($AE::ClassNameProperty, '#32770'))
+    $d = WaitFor 'окно выбора папки' 20 { $x = $script:Win.FindFirst('Descendants', $c); if ($x) { $x } else { $AE::RootElement.FindFirst('Children', $c) } }
+    $id = { param($i) $d.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($AE::AutomationIdProperty, $i)) }
+    $e = WaitFor 'поле папки' 10 { & $id '1152' }; $e.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path); Start-Sleep -Milliseconds 300
+    Press (& $id '1'); Start-Sleep 2
+}
 # Точный режим запуска службы, как его видит сам диспетчер служб
 function Svc($n) {
     $k = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$n" -ErrorAction Ignore; if (-not $k) { return 'нет' }
