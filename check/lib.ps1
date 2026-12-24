@@ -1,0 +1,138 @@
+# Общие функции: управляют окном «Форточки» так же, как экранный диктор, через UI Automation.
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -Namespace Fx -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+'@
+[void][Fx.Win]::SetProcessDPIAware()
+$AE = [Windows.Automation.AutomationElement]
+$CT = [Windows.Automation.ControlType]
+$Exe = (Resolve-Path "$PSScriptRoot/../app/Fortochka.exe").Path
+$Out = "$PSScriptRoot/../out"; New-Item -ItemType Directory -Force $Out | Out-Null
+$Data = "$env:LOCALAPPDATA\Fortochka"
+$Results = [Collections.Generic.List[object]]::new()
+$script:App = $null; $script:Win = $null
+
+function Say($t) { Write-Host ("{0:HH:mm:ss} {1}" -f (Get-Date), $t) }
+function Must($ok, $why) { if (-not $ok) { throw $why } }
+class CannotTest : Exception { CannotTest([string]$m) : base($m) {} }
+function Skip($why) { throw [CannotTest]::new($why) }
+
+# Check 'название' { ...; 'что увидели' }
+function Check($name, [scriptblock]$body) {
+    try { $note = (& $body | Out-String).Trim(); $r = 'ok' }
+    catch [CannotTest] { $note = $_.Exception.Message; $r = 'нельзя' }
+    catch { $note = "$($_.Exception.Message) [строка $($_.InvocationInfo.ScriptLineNumber)]"; $r = 'FAIL'; try { Shot "FAIL-$($Results.Count)" } catch { } ; try { Close-Dialogs } catch { } }
+    $Results.Add([pscustomobject]@{ r = $r; name = $name; note = $note })
+    Say "@@ $r | $name | $note"
+}
+function Finish {
+    if ($script:App -and -not $script:App.HasExited) { $script:App.Kill() }
+    $md = "| Итог | Проверка | Что увидели |`n|---|---|---|`n" + (($Results | % { "| $($_.r) | $($_.name) | $($_.note -replace '\r?\n','<br>' -replace '\|','/') |" }) -join "`n")
+    if ($env:GITHUB_STEP_SUMMARY) { $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+    $md | Out-File -Encoding utf8 "$Out/results.md"
+    if ($Results | ? r -eq 'FAIL') { exit 1 }
+}
+
+function Cond($type, $name) {
+    $c = [Collections.Generic.List[object]]::new()
+    if ($type) { $c.Add([Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, $type)) }
+    if ($name) { $c.Add([Windows.Automation.PropertyCondition]::new($AE::NameProperty, $name)) }
+    if ($c.Count -eq 0) { return [Windows.Automation.Condition]::TrueCondition }
+    if ($c.Count -eq 1) { return $c[0] }
+    [Windows.Automation.AndCondition]::new([Windows.Automation.Condition[]]$c)
+}
+function All($type, $name, $root = $script:Win) { @($root.FindAll('Descendants', (Cond $type $name))) }
+function One($type, $name, $root = $script:Win) { $root.FindFirst('Descendants', (Cond $type $name)) }
+function Texts { @(All $CT::Text | % { try { $_.Current.Name } catch { } } | ? { $_ }) }
+function WaitFor($what, $sec, [scriptblock]$f) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.Elapsed.TotalSeconds -lt $sec) { try { $v = & $f; if ($v) { return $v } } catch [CannotTest] { throw } catch { } ; Start-Sleep -Milliseconds 250 }
+    throw "не дождались за $sec с: $what"
+}
+
+function Start-Fortochka([string[]]$more = @()) {
+    if ($script:App -and -not $script:App.HasExited) { $script:App.Kill(); $script:App.WaitForExit() }
+    $script:App = Start-Process $Exe -ArgumentList (@('--software') + $more) -PassThru
+    WaitFor 'окно программы' 120 { $script:App.Refresh(); $script:App.MainWindowHandle -ne 0 } | Out-Null
+    $script:Win = $AE::FromHandle($script:App.MainWindowHandle)
+    [void][Fx.Win]::MoveWindow($script:App.MainWindowHandle, 0, 0, 1020, 730, $true)
+    WaitFor 'разделы' 60 { (All $CT::ListItem).Count -ge 9 } | Out-Null
+    Idle 300
+}
+function Shot($name) {
+    $r = $script:Win.Current.BoundingRectangle
+    $b = [Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height); $g = [Drawing.Graphics]::FromImage($b)
+    $dc = $g.GetHdc(); [void][Fx.Win]::PrintWindow($script:App.MainWindowHandle, $dc, 2); $g.ReleaseHdc($dc)
+    $b.Save("$Out/$name.png"); $g.Dispose(); $b.Dispose()
+}
+function ShotScreen($name) {
+    $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $b = [Drawing.Bitmap]::new($s.Width, $s.Height); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$Out/$name.png"); $g.Dispose(); $b.Dispose()
+}
+
+$DialogButtons = 'Понятно', 'Отмена', 'Удалить', 'Включить', 'Сбросить', 'Установить', 'Вернуть', 'Переместить'
+# Пока открыт вопрос, раздел под ним выключен: первый пункт меню недоступен
+function InDialog { $n = One $CT::ListItem; $n -and -not $n.Current.IsEnabled }
+function Dialog {
+    if (-not (InDialog)) { return $null }
+    $w = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $on = @(All $CT::Button | ? { $_.Current.IsEnabled -and $_.Current.Name })
+    # тексты вопроса стоят в дереве последними, после раздела
+    $all = @(All $CT::Text); $first = @($all | ? { $_.Current.IsEnabled } | % { $_.Current.Name } | ? { $_ })
+    [pscustomobject]@{ Text = ($first -join ' // '); Buttons = @($on | % { $_.Current.Name }) }
+}
+function Answer($button) {
+    $b = WaitFor "кнопка «$button» в вопросе" 20 { if (InDialog) { All $CT::Button $button | ? { $_.Current.IsEnabled } | select -Last 1 } }
+    $t = (Dialog).Text; Press $b; Start-Sleep -Milliseconds 400; $t
+}
+function Close-Dialogs { for ($i = 0; $i -lt 5 -and (InDialog); $i++) { $d = Dialog; $b = @('Понятно', 'Отмена', 'Не устанавливать' | ? { $_ -in $d.Buttons })[0]; if (-not $b) { $b = $d.Buttons[0] }; Say "закрываю вопрос: $($d.Text)"; [void](Answer $b) } }
+function Busy { (All $CT::ProgressBar | ? { -not $_.Current.IsOffscreen }).Count -gt 0 }
+# Ждёт конца работы. Возвращает текст вопроса, если программа что-то спросила
+function Idle($sec = 60) {
+    Start-Sleep -Milliseconds 500; $t = [Diagnostics.Stopwatch]::StartNew(); $calm = 0
+    while ($calm -lt 2) {
+        if ($t.Elapsed.TotalSeconds -gt $sec) { throw "работа не закончилась за $sec с; на экране: $((Texts | select -Last 4) -join ' / ')" }
+        if (InDialog) { return (Dialog).Text }
+        if (Busy) { $calm = 0 } else { $calm++ }
+        Start-Sleep -Milliseconds 300
+    }
+}
+
+function Press($el) {
+    $p = $null
+    if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); return }
+    if ($el.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); return }
+    if ($el.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select(); return }
+    throw "на «$($el.Current.Name)» нельзя нажать"
+}
+function Page($name) {
+    $i = WaitFor "раздел «$name»" 10 { All $CT::ListItem | ? { $_.Current.Name -eq $name -or (One $CT::Text $name $_) } | select -First 1 }
+    Press $i; Idle 120 | Out-Null
+}
+function TabTo($name) { Press (WaitFor "вкладка «$name»" 10 { All $CT::TabItem | ? { $_.Current.Name -eq $name -or (One $CT::Text $name $_) } | select -First 1 }); Start-Sleep -Milliseconds 400 }
+function Button($name) { WaitFor "кнопка «$name»" 15 { All $CT::Button | ? { $_.Current.Name -like $name -and $_.Current.IsEnabled } | select -First 1 } }
+# Кнопка или переключатель в той же строке, что и текст
+function InRow($text, $type, $name) {
+    WaitFor "«$text»" 15 {
+        $t = All $CT::Text | ? { $_.Current.Name -like $text } | select -Last 1; if (-not $t) { return }
+        $y = $t.Current.BoundingRectangle; $mid = $y.Top + $y.Height / 2
+        All $type | ? { -not $name -or $_.Current.Name -eq $name } | ? { $b = $_.Current.BoundingRectangle; $b.Top -lt $mid + 28 -and $b.Bottom -gt $mid - 28 } |
+            sort { $b = $_.Current.BoundingRectangle; [math]::Abs($b.Top + $b.Height / 2 - $mid) } | select -First 1
+    }
+}
+function Switch-Of($title) { WaitFor "переключатель «$title»" 15 { @($AE::RawViewCondition) | Out-Null; All $null $title | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | select -First 1 } }
+function IsOn($sw) { $sw.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
+function Journal { if (Test-Path "$Data\journal.jsonl") { Get-Content "$Data\journal.jsonl" -Encoding utf8 | % { $_ | ConvertFrom-Json } } }
+
+# Точный режим запуска службы, как его видит сам диспетчер служб
+function Svc($n) {
+    $k = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$n" -ErrorAction Ignore; if (-not $k) { return 'нет' }
+    $m = @{ 2 = 'авто'; 3 = 'вручную'; 4 = 'отключена' }[[int]$k.Start]; if ($k.Start -eq 2 -and $k.DelayedAutostart -eq 1) { $m = 'авто с задержкой' }
+    "$m, $((Get-Service $n).Status)"
+}
