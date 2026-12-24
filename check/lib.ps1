@@ -15,6 +15,14 @@ public delegate bool EnumProc(IntPtr h, IntPtr l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
 [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+[DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+static string Str(IntPtr h, bool cls) { var s = new System.Text.StringBuilder(300); if (cls) GetClassName(h, s, 300); else GetWindowText(h, s, 300); return s.ToString(); }
+// окно \t название \t процесс
+public static string[] Tops() { var r = new System.Collections.Generic.List<string>(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (IsWindowVisible(h)) r.Add(h + "\t" + Str(h, false) + "\t" + p); return true; }, IntPtr.Zero); return r.ToArray(); }
+// кнопка \t надпись
+public static string[] Buttons(IntPtr w) { var r = new System.Collections.Generic.List<string>(); EnumChildWindows(w, (h, l) => { if (IsWindowVisible(h) && IsWindowEnabled(h) && Str(h, true).Contains("Button")) r.Add(h + "\t" + Str(h, false).Replace("&", "")); return true; }, IntPtr.Zero); return r.ToArray(); }
 public static IntPtr DialogOf(uint pid) { IntPtr r = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64); if (p == pid && s.ToString() == "#32770" && IsWindowVisible(h)) { r = h; return false; } return true; }, IntPtr.Zero); return r; }
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 '@
@@ -157,23 +165,24 @@ function Switch-Of($title) { WaitFor "переключатель «$title»" 15 
 function IsOn($sw) { $sw.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
 function Journal { if (Test-Path "$Data\journal.jsonl") { Get-Content "$Data\journal.jsonl" -Encoding utf8 | % { $_ | ConvertFrom-Json } } }
 
-# Чужие окна: деинсталляторы, выбор папки
-function Windows-Of { @($AE::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ? { try { $_.Current.ControlType -eq $CT::Window -or $_.Current.ClassName -eq '#32770' } catch { } }) }
-# Нажимает кнопки деинсталлятора, пока «Форточка» ждёт. $yes: что нажимать
-function Drive-Uninstaller([string[]]$yes, $sec = 240) {
-    $t = [Diagnostics.Stopwatch]::StartNew(); $log = @(); $calm = 0
-    while ($t.Elapsed.TotalSeconds -lt $sec -and $calm -lt 3) {
-        foreach ($w in Windows-Of) {
-            try {
-                if ($w.Current.ProcessId -in $script:App.Id, $PID -or $w.Current.Name -match 'provisioner|hosted|cmd.exe|Program Manager') { continue }
-                foreach ($b in All $CT::Button $null $w) { $n = $b.Current.Name -replace '&', ''; if ($n -in $yes -and $b.Current.IsEnabled) { $log += "$($w.Current.Name): $n"; Press $b; Start-Sleep -Milliseconds 800; break } }
-            } catch { }
+# Чужие окна: нажимает кнопки деинсталлятора, пока «Форточка» ждёт. $yes: что нажимать; $before: окна, открытые раньше
+function Drive-Uninstaller([string[]]$yes, [string[]]$before, $sec = 150) {
+    $t = [Diagnostics.Stopwatch]::StartNew(); $log = @(); $calm = 0; $seen = @()
+    while ($t.Elapsed.TotalSeconds -lt $sec -and $calm -lt 4) {
+        foreach ($w in [Fx.Win]::Tops()) {
+            $h, $title, $owner = $w -split "`t"; if ($h -in $before -or [int]$owner -eq $script:App.Id) { continue }
+            $bs = [Fx.Win]::Buttons([IntPtr][long]$h); $line = "[$title] " + (($bs | % { ($_ -split "`t")[1] }) -join ', '); if ($bs -and $line -notin $seen) { $seen += $line; ShotScreen "окно-$($Results.Count)-$($seen.Count)" }
+            $hit = $yes | % { $n = $_; $bs | ? { ($_ -split "`t")[1] -eq $n } } | select -First 1
+            if ($hit) { $bh, $bn = $hit -split "`t"; $log += $bn; [void][Fx.Win]::PostMessage([IntPtr][long]$bh, 0xF5, 0, 0); Start-Sleep -Milliseconds 1200; break }
         }
         if (InDialog) { break }
         if (Busy) { $calm = 0 } else { $calm++ }
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 400
     }
-    if ($calm -lt 3 -and -not (InDialog)) { ShotScreen "завис-$($Results.Count)"; throw "деинсталлятор не закончил за $sec с; окна: $((Windows-Of | % { $_.Current.Name }) -join ' | '); нажато: $($log -join ' > ')" }
+    if ($calm -lt 4 -and -not (InDialog)) {
+        ShotScreen "завис-$($Results.Count)"; foreach ($w in [Fx.Win]::Tops()) { $h, $title, $owner = $w -split "`t"; if ($h -notin $before -and [int]$owner -ne $script:App.Id) { Stop-Process -Id ([int]$owner) -Force -ErrorAction Ignore } }
+        throw "деинсталлятор не закончил за $sec с; окна: $($seen -join ' | '); нажато: $($log -join ' > ')"
+    }
     $log -join ' > '
 }
 # Стандартное окно Windows «Выбор папки»
