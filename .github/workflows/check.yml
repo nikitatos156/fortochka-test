@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm]
-        part: [programs]
+        os: [windows-11-arm, windows-2025, windows-2022]
+        part: [screens, services, clean, schedule, programs, registry, disk, drivers, restore, trim, chkdsk, net, sfc, dism, winsxs]
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ contains(fromJSON('["sfc","dism","winsxs"]'), matrix.part) && 60 || 25 }}
     steps:
