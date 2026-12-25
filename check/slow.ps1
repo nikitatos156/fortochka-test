@@ -37,12 +37,12 @@ Check 'Диск: как у Windows' {
 }
 Load-Off
 Check 'Закрыть программу с двумя окнами' {
-    Load-On 'cpu=1', 'win=2'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); $q = Answer 'Закрыть'; Must ($q -like '*все окна*2*') "вопрос: $q"
+    Load-On 'cpu=1', 'win=2'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); $q = Answer 'Закрыть программу'; Must ($q -like '*все окна*2*') "вопрос: $q"
     WaitFor 'закрытие' 12 { $script:P.HasExited } | Out-Null; $m = WaitFor 'сообщение' 8 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must ($m -like '*закрыта*') $m; "$q >> $m"
 }
 Load-Off
 Check 'Программа не хочет закрываться: не убиваем' {
-    Load-On 'cpu=1', 'refuse=1'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); [void](Answer 'Закрыть'); $m = WaitFor 'сообщение' 15 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must (-not $script:P.HasExited) 'программа завершена силой'; Must ($m -like '*ещё работает*') $m; $m
+    Load-On 'cpu=1', 'refuse=1'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); [void](Answer 'Закрыть программу'); $m = WaitFor 'сообщение' 15 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must (-not $script:P.HasExited) 'программа завершена силой'; Must ($m -like '*ещё работает*') $m; $m
 }
 Check 'Части Windows закрывать не предлагаем' { $b = @(All $CT::Button | % { $_.Current.Name } | ? { $_ -like 'Закрыть программу*' }); Must (-not ($b -match 'Проводник|Форточка|Служб|Windows|Защитник')) ($b -join '; '); $b -join '; ' }
 Check 'Не запускать вместе с Windows' {

@@ -16,5 +16,5 @@ Check 'Запомнить текущее состояние' {
     $a = Snap; Press (Button 'Запомнить текущее состояние'); [void](Answer 'Отмена'); Start-Sleep 1; Must ((Snap).WhenUtc -eq $a.WhenUtc) 'после «Отмена» замер сменился'
     Press (Button 'Запомнить текущее состояние'); $q = Answer 'Запомнить'; Idle 60 | Out-Null; Start-Sleep 1; Must ((Snap).WhenUtc -ne $a.WhenUtc) 'замер не сменился'; Must (@(Texts | ? { $_ -like 'Почти не изменилось*' }).Count -gt 0) "экран: $((Texts) -join ' / ')"; $q
 }
-Check 'Повреждённый замер: объясняем и начинаем заново' { $script:App.Kill(); $script:App.WaitForExit(); '{"битый' | Set-Content "$Data\before.json"; Start-Fortochka; Page 'История'; $e = Idle 30; Start-Sleep 1; if (-not $e -and (InDialog)) { $e = (Dialog).Text }; Close-Dialogs; Must ($e -like '*повреждён*') "сообщение: $e"; $e }
+Check 'Повреждённый замер: объясняем и начинаем заново' { $script:App.Kill(); $script:App.WaitForExit(); '{"битый' | Set-Content "$Data\before.json"; Start-Fortochka; if (-not (InDialog)) { Page 'История' }; $e = (WaitFor 'объяснение' 15 { Dialog }).Text; Close-Dialogs; Must ($e -like '*повреждён*') "сообщение: $e"; $e }
 Finish

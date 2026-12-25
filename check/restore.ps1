@@ -4,7 +4,9 @@ $ps = { param($c) powershell.exe -NoProfile -Command $c }
 $has = [bool](Get-CimClass -Namespace root/default -ClassName SystemRestore -ErrorAction Ignore); $freq = { (gp 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -ErrorAction Ignore).SystemRestorePointCreationFrequency }
 Start-Fortochka; Page 'Обслуживание'
 if ($has) { & $ps 'Disable-ComputerRestore -Drive C:\' }
-Check 'Защита системы выключена: программа это объясняет' { $m = Act { Press (InRow 'Точка восстановления' $CT::Button 'Создать') } 180; Must ($m -like '*не создана*') "сообщение: $m"; $m }
+Check 'Защита системы выключена: программа это объясняет' {
+    if ($has) { $n = & $ps '@(Get-ComputerRestorePoint).Count'; & $ps 'try { Checkpoint-Computer -Description "проба" -ErrorAction Stop; "Windows создала" } catch { $_.Exception.Message }' | % { Say "  напрямую: $_" }; Start-Sleep 5; $n2 = & $ps '@(Get-ComputerRestorePoint).Count'; Say "  точек $n, стало $n2; $((vssadmin list shadowstorage) -join ' ')"; if ([int]$n2 -gt [int]$n) { Skip 'отключить защиту на этой машине не удалось: Windows сама создаёт точку' } }
+    $m = Act { Press (InRow 'Точка восстановления' $CT::Button 'Создать') } 180; Must ($m -like '*не создана*') "сообщение: $m"; $m }
 Check 'Создать точку восстановления' {
     if (-not $has) { Skip 'в серверной Windows нет восстановления системы' }
     & $ps 'Enable-ComputerRestore -Drive C:\' ; $f0 = & $freq
