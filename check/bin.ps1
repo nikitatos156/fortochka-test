@@ -27,10 +27,20 @@ $g = [regex]::Match((Get-Volume C).UniqueId, '\{.+?\}').Value; $k = "HKCU:\Softw
 Seed "$d\большой.mkv"; Start-Fortochka
 Check 'Файл больше корзины: Windows спрашивает, отказ сохраняет файл' { Find $d; $r = Try-Delete "$d\большой.mkv" 'Переместить' 'No'; Must (Test-Path "$d\большой.mkv") "УДАЛЁН НАСОВСЕМ; вопрос Windows: $($r.W); итог: $($r.M)"; Must ($r.M -like 'Файлы остались*') "итог: $($r.M)"; "$($r.W) $($r.M)" }
 Check 'Файл больше корзины: согласие удаляет, итог не говорит о корзине' { Find $d; $n = & $count; $r = Try-Delete "$d\большой.mkv" 'Переместить' 'Yes'; Must (-not (Test-Path "$d\большой.mkv")) "остался; $($r.W)"; Must ($r.W) 'Windows не спросила'; Must ((& $count) -eq $n) 'всё же в корзине'; Must ($r.M -like 'Убрано: 1*') "итог: $($r.M)"; "$($r.W) $($r.M)" }
-# Корзина выключена совсем
-Set-ItemProperty $k NukeOnDelete 1 -Type DWord; Seed "$d\без корзины.mkv"; Start-Fortochka
-Check 'Корзина выключена: без согласия не удаляем' { Find $d; $n = & $count; $r = Try-Delete "$d\без корзины.mkv" 'Переместить' 'No'; Must (Test-Path "$d\без корзины.mkv") "УДАЛЁН НАСОВСЕМ; вопрос программы: $($r.Q); вопрос Windows: «$($r.W)»; итог: $($r.M); в корзине было $n, стало $(& $count)"; "$($r.W) $($r.M)" }
+# Корзина выключена: в свойствах корзины или политикой. Обещать корзину нельзя, удалять можно только после честного вопроса
+$pol = 'Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+foreach ($c in @('в свойствах корзины', $k, 'NukeOnDelete'), @('политикой пользователя', "HKCU:\$pol", 'NoRecycleFiles'), @('политикой компьютера', "HKLM:\$pol", 'NoRecycleFiles')) {
+    New-Item $c[1] -ErrorAction Ignore | Out-Null; Set-ItemProperty $k NukeOnDelete 0 -Type DWord; Set-ItemProperty $c[1] $c[2] 1 -Type DWord; $f = "$d\без корзины.mkv"; Seed $f; Start-Fortochka
+    Check "Корзина выключена $($c[0]): честный вопрос" {
+        Find $d; Press (InRow 'без корзины.mkv' $CT::CheckBox); Start-Sleep 1; Press (Button 'Удалить *'); $q = WaitFor 'вопрос' 10 { Dialog }; Shot "без-корзины-$($c[2])"; Must ('Удалить насовсем' -in $q.Buttons -and 'Переместить' -notin $q.Buttons) "обещает корзину: $($q.Text) [$($q.Buttons -join ', ')]"
+        [void](Answer 'Отмена'); Idle 30 | Out-Null; Must (Test-Path $f) 'УДАЛЁН после «Отмена»'; $n = & $count; Press (Button 'Удалить *'); [void](Answer 'Удалить насовсем'); $script:M = $null; $w = Windows-Asks 'Yes'; Idle 60 | Out-Null
+        Must (-not (Test-Path $f)) 'остался'; $m = $script:M; Must ($m -like 'Убрано: 1*') "итог: $m"; Must ((& $count) -eq $n) 'на самом деле попал в корзину'; "$($q.Text) >> Windows: «$w» >> $m"
+    }
+    Remove-ItemProperty $c[1] $c[2] -ErrorAction Ignore; Remove-Item "$d\без корзины.mkv" -ErrorAction Ignore
+}
 Remove-Item $k -Recurse
+Seed "$d\снова.mkv"; Start-Fortochka
+Check 'Корзина снова включена: лишнего предупреждения нет' { Find $d; $n = & $count; $r = Try-Delete "$d\снова.mkv" 'Переместить' 'No'; Must ((& $count) -eq $n + 1) 'в корзине нет'; Must ($r.M -like 'В корзине: 1*') "итог: $($r.M)"; "$($r.Q) >> $($r.M)" }
 # Сетевой диск: корзины нет
 New-Item -ItemType Directory -Force C:\СетьПроба | Out-Null; Seed 'C:\СетьПроба\сетевой.mkv'; $net = net use Z: '\\localhost\C$\СетьПроба' 2>&1; Start-Fortochka
 Check 'Сетевой диск: предупреждаем, что насовсем' {

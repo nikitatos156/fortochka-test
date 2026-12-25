@@ -24,6 +24,6 @@ Check 'Сравнение включений: медианы до и после'
     $s.Boots = @($old | sort { [datetime]$_.StartUtc } -Descending); $s.WhenUtc = ([datetime]$old[-1].StartUtc).ToUniversalTime().AddSeconds(30).ToString('o'); $s | ConvertTo-Json -Depth 5 | Set-Content "$Data\before.json" -Encoding utf8
     $med = { param($l) $v = @($l | % DesktopMs | sort); if ($v.Count % 2) { $v[($v.Count - 1) / 2] } else { ($v[$v.Count / 2 - 1] + $v[$v.Count / 2]) / 2 } }; $x = [math]::Round((& $med ($old | select -Last 5)) / 1000); $y = [math]::Round((& $med $new) / 1000)
     Start-Fortochka; if (InDialog) { throw (Dialog).Text }; Page 'История'; WaitFor 'сравнение' 60 { Texts | ? { $_ -like 'Занято памяти' } } | Out-Null; Shot 'включения'; $t = Texts; $i = [array]::IndexOf($t, 'Включение Windows'); $r = $t[$i..($i + 6)] -join ' / '
-    Must ($r -like "*было: $x?с*" -and $r -like "*сейчас: $y?с*") "ждали $x и $y с, на экране: $r"; $r
+    Must ($r -like "*было: $x?с*" -and $r -like "*сейчас: $y?с*") "ждали $x и $y с, на экране: $r"; if ([math]::Abs($x - $y) -ge 2) { Must ($r -match "на $([math]::Abs($x - $y))\sс") "разность не $([math]::Abs($x - $y)): $r" }; $r
 }
 Finish

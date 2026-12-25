@@ -43,6 +43,7 @@ Load-Off
 Check 'Программа не хочет закрываться: не убиваем' {
     Load-On 'cpu=1', 'refuse=1'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); [void](Answer 'Закрыть программу'); $m = WaitFor 'сообщение' 15 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must (-not $script:P.HasExited) 'программа завершена силой'; Must ($m -like '*ещё работает*') $m; $m
 }
+Check 'Нет английских названий частей Windows' { Page 'Обзор'; Slow; $t = Texts; Must (-not ($t -match '^(Secure System|Registry|Memory Compression|System)$')) ($t -join ' / '); ($t | ? { $_ -like '*часть Windows*' }) -join '; ' }
 Check 'Части Windows закрывать не предлагаем' { $b = @(All $CT::Button | % { $_.Current.Name } | ? { $_ -like 'Закрыть программу*' }); Must (-not ($b -match 'Проводник|Форточка|Служб|Windows|Защитник')) ($b -join '; '); $b -join '; ' }
 # Запись добавляем только сейчас: раньше её успевал запустить Проводник при входе, и копий становилось две
 New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction Ignore | Out-Null; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' FxLoad "`"$fx`" win=1"
