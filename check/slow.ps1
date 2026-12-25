@@ -1,7 +1,6 @@
 # «Что тормозит»: цифры против счётчиков Windows, закрытие программ, автозагрузка
 . "$PSScriptRoot/lib.ps1"
 $fx = New-Probe; $cores = [Environment]::ProcessorCount; $ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction Ignore | Out-Null; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' FxLoad "`"$fx`" win=1"
 Say "ядер $cores, памяти $([int]($ram/1GB)) ГБ, диски: $((Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | % Name) -join '; ')"
 function Load-On([string[]]$a) { $script:P = Start-Process $fx $a -PassThru; Start-Sleep 3 }
 function Load-Off { if ($script:P -and -not $script:P.HasExited) { $script:P.Kill(); $script:P.WaitForExit() } }
@@ -45,7 +44,10 @@ Check 'Программа не хочет закрываться: не убив�
     Load-On 'cpu=1', 'refuse=1'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); [void](Answer 'Закрыть программу'); $m = WaitFor 'сообщение' 15 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must (-not $script:P.HasExited) 'программа завершена силой'; Must ($m -like '*ещё работает*') $m; $m
 }
 Check 'Части Windows закрывать не предлагаем' { $b = @(All $CT::Button | % { $_.Current.Name } | ? { $_ -like 'Закрыть программу*' }); Must (-not ($b -match 'Проводник|Форточка|Служб|Windows|Защитник')) ($b -join '; '); $b -join '; ' }
+# Запись добавляем только сейчас: раньше её успевал запустить Проводник при входе, и копий становилось две
+New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction Ignore | Out-Null; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' FxLoad "`"$fx`" win=1"
 Check 'Не запускать вместе с Windows' {
+    Slow
     Press (Button 'Не запускать вместе с Windows: Проба нагрузки'); $m = WaitFor 'сообщение' 10 { Texts | ? { $_ -like '*больше не запускается*' } | select -First 1 }
     $b = (gp 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run').FxLoad[0]; Must ($b % 2 -eq 1) "байт $b"; Must (-not (All $CT::Button | ? { $_.Current.Name -like 'Не запускать*Проба*' })) 'кнопка осталась'; $m
 }
