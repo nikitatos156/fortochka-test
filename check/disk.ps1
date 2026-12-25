@@ -4,7 +4,7 @@ $d = "$env:USERPROFILE\Documents\Проба"; New-Item -ItemType Directory -Forc
 $rnd = [byte[]]::new(3MB); [Random]::new(1).NextBytes($rnd); [IO.File]::WriteAllBytes("$d\фото.jpg", $rnd); Copy-Item "$d\фото.jpg" "$d\копии\фото (1).jpg"; (Get-Item "$d\фото.jpg").LastWriteTime = (Get-Date).AddDays(-9)
 $rnd[-1] = $rnd[-1] -bxor 1; [IO.File]::WriteAllBytes("$d\почти такое же.jpg", $rnd); [IO.File]::WriteAllBytes("$d\фильм.mkv", [byte[]]::new(150MB))
 $bin = { (New-Object -ComObject Shell.Application).Namespace(10).Items().Count }
-Start-Fortochka; Page 'Место на диске'
+Start-Fortochka; Page 'Место на диске'; TabTo 'Большие файлы'
 Check 'Выбор папки через окно Windows' { Press (Button 'Выбрать папку'); Pick-Folder $d; WaitFor 'папка' 10 { Texts | ? { $_ -like "*$d*" } } | Out-Null; Shot 'папка'; $d }
 Check 'Большой файл: найти и отправить в корзину' {
     $m = Act { Press (Button 'Найти большие файлы') } 120; Must (Texts | ? { $_ -eq 'фильм.mkv' }) "не найден: $m"; $n = & $bin

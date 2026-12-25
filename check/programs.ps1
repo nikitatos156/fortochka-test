@@ -6,7 +6,7 @@ $yes = 'Yes', 'Finish', 'Close', 'Uninstall', 'Next >', 'Next', 'OK'
 function Kind($p) { if ($p.UninstallString -match 'msiexec') { 'MSI' } elseif ($p.UninstallString -match 'unins\d+\.exe') { 'Inno Setup' } else { 'NSIS или свой' } }
 function Search($t) { $e = WaitFor 'поле поиска' 10 { All $CT::Edit | select -First 1 }; $e.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($t); Start-Sleep 1 }
 function Remove-Program($p, [string[]]$press, [switch]$stay) {
-    $name = $p.DisplayName.Trim(); Page 'Обзор'; Page 'Программы'; Search $name; $old = Texts; $before = [Fx.Win]::Tops() | % { ($_ -split "`t")[0] }
+    $name = $p.DisplayName.Trim(); Page 'Обзор'; Page 'Программы'; TabTo 'Установленные'; Search $name; $old = Texts; $before = [Fx.Win]::Tops() | % { ($_ -split "`t")[0] }
     Press (InRow $name $CT::Button 'Удалить'); [void](Answer 'Удалить'); $log = Drive-Uninstaller $press $before
     $m = @(Texts | ? { $_ -notin $old }) -join ' // '; if (InDialog) { $m = (Dialog).Text; Close-Dialogs }
     $left = Installed | ? { $_.DisplayName.Trim() -eq $name }
@@ -14,7 +14,7 @@ function Remove-Program($p, [string[]]$press, [switch]$stay) {
     "$(Kind $p); $m; нажато: $log"
 }
 Start-Fortochka
-Check 'Список совпадает с Windows' { Page 'Программы'; Shot 'программы'; $n = [int](((Texts | ? { $_ -match '^\d+\sпрограмм' }) -split '\s')[0]); $w = @(Installed | ? { $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } | select DisplayName, DisplayVersion -Unique).Count; Must ([math]::Abs($n - $w) -le 1) "в программе $n, в Windows $w"; "$n" }
+Check 'Список совпадает с Windows' { Page 'Программы'; TabTo 'Установленные'; Shot 'программы'; $n = [int](((Texts | ? { $_ -match '^\d+\sпрограмм' }) -split '\s')[0]); $w = @(Installed | ? { $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } | select DisplayName, DisplayVersion -Unique).Count; Must ([math]::Abs($n - $w) -le 1) "в программе $n, в Windows $w"; "$n" }
 Say "Можно удалять: $((Installed | % { "$($_.DisplayName) [$(Kind $_)]" }) -join ' | ')"
 $cli = Installed | ? DisplayName -like 'GitHub CLI*' | select -First 1
 Check 'Отказаться в деинсталляторе (MSI)' { if (-not $cli) { Skip 'нет подходящей программы' }; Remove-Program $cli 'No' -stay }
@@ -24,7 +24,7 @@ Check 'Удалить программу NSIS' { $p = Installed | ? DisplayName 
 Check 'Удалить программу Inno Setup' { $p = Installed | ? DisplayName -match '^(ImageMagick|OpenSSL)' | select -First 1; if (-not $p) { Skip 'нет' }; Remove-Program $p $yes }
 Check 'Деинсталлятора нет на диске' {
     $k = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FxGhost'; New-Item $k -Force | Out-Null; Set-ItemProperty $k DisplayName 'Призрак'; Set-ItemProperty $k UninstallString 'C:\Program Files\Нет такой\un.exe'
-    Page 'Обзор'; Page 'Программы'; Search 'Призрак'; Press (InRow 'Призрак' $CT::Button 'Удалить'); [void](Answer 'Удалить'); $q = Idle 60; Close-Dialogs; Remove-Item $k; Must ($q -like '*не найден*') "сообщение: $q"; $q
+    Page 'Обзор'; Page 'Программы'; TabTo 'Установленные'; Search 'Призрак'; Press (InRow 'Призрак' $CT::Button 'Удалить'); [void](Answer 'Удалить'); $q = Idle 60; Close-Dialogs; Remove-Item $k; Must ($q -like '*не найден*') "сообщение: $q"; $q
 }
 Check 'Обновления: поиск через winget' {
     Page 'Программы'; TabTo 'Обновления'; $wg = Get-Command winget -ErrorAction Ignore

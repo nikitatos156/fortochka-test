@@ -117,8 +117,10 @@ function Answer($button) {
     $b = WaitFor "кнопка «$button» в вопросе" 20 { if (InDialog) { All $CT::Button $button | ? { $_.Current.IsEnabled } | select -Last 1 } }
     $t = (Dialog).Text; Press $b; Start-Sleep -Milliseconds 400; $t
 }
-function Close-Dialogs { for ($i = 0; $i -lt 5 -and (InDialog); $i++) { $d = Dialog; $b = @('Понятно', 'Отмена', 'Не устанавливать' | ? { $_ -in $d.Buttons })[0]; if (-not $b) { $b = $d.Buttons[0] }; Say "закрываю вопрос: $($d.Text)"; [void](Answer $b) } }
-function Busy { (All $CT::ProgressBar | ? { -not $_.Current.IsOffscreen }).Count -gt 0 }
+function Close-Dialogs { for ($i = 0; $i -lt 5 -and (InDialog); $i++) { $d = Dialog; $b = @('Понятно', 'Отмена', 'Не устанавливать', 'Не закрывать' | ? { $_ -in $d.Buttons })[0]; if (-not $b) { $b = $d.Buttons[0] }; Say "закрываю вопрос: $($d.Text)"; [void](Answer $b) } }
+# Полоски внутри строк списка («Чем занято место») это не ход работы
+function InList($e) { $w = [Windows.Automation.TreeWalker]::ControlViewWalker; for ($i = 0; $i -lt 4 -and $e; $i++) { $e = $w.GetParent($e); if ($e -and $e.Current.ControlType -eq $CT::ListItem) { return $true } }; $false }
+function Busy { (All $CT::ProgressBar | ? { -not $_.Current.IsOffscreen -and -not (InList $_) }).Count -gt 0 }
 # Ждёт конца работы. Возвращает текст вопроса, если программа что-то спросила
 function Idle($sec = 60) {
     Start-Sleep -Milliseconds 500; $t = [Diagnostics.Stopwatch]::StartNew(); $calm = 0
@@ -157,7 +159,7 @@ function InRow($text, $type, $name) {
     WaitFor "«$text»" 15 {
         $t = All $CT::Text | ? { $_.Current.Name -like $text } | select -Last 1; if (-not $t) { return }
         $y = $t.Current.BoundingRectangle; $mid = $y.Top + $y.Height / 2
-        All $type | ? { -not $name -or $_.Current.Name -eq $name } | ? { $b = $_.Current.BoundingRectangle; $b.Top -lt $mid + 28 -and $b.Bottom -gt $mid - 28 } |
+        All $type | ? { -not $name -or $_.Current.Name -like "$name*" } | ? { $b = $_.Current.BoundingRectangle; $b.Top -lt $mid + 28 -and $b.Bottom -gt $mid - 28 } |
             sort { $b = $_.Current.BoundingRectangle; [math]::Abs($b.Top + $b.Height / 2 - $mid) } | select -First 1
     }
 }
@@ -165,6 +167,34 @@ function Switch-Of($title) { WaitFor "переключатель «$title»" 15 
 function IsOn($sw) { $sw.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
 function Journal { if (Test-Path "$Data\journal.jsonl") { Get-Content "$Data\journal.jsonl" -Encoding utf8 | % { $_ | ConvertFrom-Json } } }
 
+# Раскрывает сворачиваемый блок
+function Expand($title) {
+    $e = WaitFor "блок «$title»" 10 { All $null | ? { $_.Current.Name -like $title } | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p) -or $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | select -First 1 }
+    $p = $null; if ($e.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand() } else { Press $e }; Start-Sleep 1
+}
+# Учебная программа для проверок: грузит процессор, память или диск и открывает нужное число окон
+function New-Probe {
+    $exe = 'C:\Проба\FxLoad.exe'; if (Test-Path $exe) { return $exe }; New-Item -ItemType Directory -Force (Split-Path $exe) | Out-Null
+    $cs = "$env:TEMP\fxload.cs"; [IO.File]::WriteAllText($cs, @'
+using System; using System.IO; using System.Reflection; using System.Threading; using System.Windows.Forms;
+[assembly: AssemblyTitle("Проба нагрузки")]
+static class P {
+  static byte[] keep; static long sum;
+  [STAThread] static void Main(string[] a) { // cpu=2 mem=1500 disk=1 win=2 refuse=1
+    int cpu = 0, mem = 0, disk = 0, win = 1, refuse = 0;
+    foreach (var x in a) { var p = x.Split('='); if (p.Length < 2) continue; int v; int.TryParse(p[1], out v); if (p[0]=="cpu") cpu=v; if (p[0]=="mem") mem=v; if (p[0]=="disk") disk=v; if (p[0]=="win") win=v; if (p[0]=="refuse") refuse=v; }
+    for (int i = 0; i < cpu; i++) new Thread(() => { double d = 1; while (true) d = Math.Sqrt(d + 1); }) { IsBackground = true }.Start();
+    if (mem > 0) { keep = new byte[mem * 1048576L]; var r = new Random(1); for (long i = 0; i < keep.LongLength; i += 512) keep[i] = (byte)r.Next(1, 255); new Thread(() => { while (true) { for (long i = 0; i < keep.LongLength; i += 4096) sum += keep[i]; Thread.Sleep(1500); } }) { IsBackground = true }.Start(); }
+    if (disk > 0) new Thread(() => { var b = new byte[4 << 20]; new Random(2).NextBytes(b); var f = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "disk.bin"); using (var s = new FileStream(f, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.WriteThrough)) while (true) { s.Write(b, 0, b.Length); if (s.Position > 1L << 30) s.Position = 0; } }) { IsBackground = true }.Start();
+    int open = win; for (int i = 1; i <= win; i++) { var f = new Form { Text = "Проба " + i, Width = 260, Height = 120, StartPosition = FormStartPosition.Manual, Left = 700, Top = 100 * i }; f.FormClosing += (o, e) => { if (refuse > 0) e.Cancel = true; }; f.FormClosed += (o, e) => { if (--open == 0) Application.Exit(); }; f.Show(); }
+    Application.Run();
+  }
+}
+'@, [Text.UTF8Encoding]::new($true))
+    $m = & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 "/out:$exe" $cs 2>&1; Must (Test-Path $exe) "учебная программа не собралась: $m"; $exe
+}
+# Просит окно закрыться, как крестик
+function Close-Window($h) { [void][Fx.Win]::PostMessage([IntPtr]$h, 0x10, 0, 0) }
 # Чужие окна: нажимает кнопки деинсталлятора, пока «Форточка» ждёт. $yes: что нажимать; $before: окна, открытые раньше
 function Drive-Uninstaller([string[]]$yes, [string[]]$before, $sec = 150) {
     $t = [Diagnostics.Stopwatch]::StartNew(); $log = @(); $calm = 0; $seen = @()

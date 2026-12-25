@@ -4,6 +4,8 @@ $services = 'DiagTrack', 'MapsBroker', 'RetailDemo', 'RemoteRegistry', 'Fax', 'X
 # На домашней Windows телеметрия и карты включены, а образ GitHub их выключает: ставим как дома
 sc.exe config DiagTrack start= auto | Out-Null; sc.exe start DiagTrack | Out-Null
 sc.exe config MapsBroker start= delayed-auto | Out-Null
+# План «Высокая производительность» на образе уже включён: ставим обычный
+powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
 Start-Sleep 3
 function Snap {
     $s = [ordered]@{}; foreach ($n in $services) { $s["служба $n"] = Svc $n }
