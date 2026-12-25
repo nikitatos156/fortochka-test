@@ -45,6 +45,6 @@ Check 'Корзина снова включена: лишнего предупр
 New-Item -ItemType Directory -Force C:\СетьПроба | Out-Null; Seed 'C:\СетьПроба\сетевой.mkv'; $net = net use Z: '\\localhost\C$\СетьПроба' 2>&1; Start-Fortochka
 Check 'Сетевой диск: предупреждаем, что насовсем' {
     if (-not (Test-Path Z:\)) { Skip "сетевой диск не подключился: $net" }
-    Find 'Z:\'; $r = Try-Delete 'Z:\сетевой.mkv' 'Удалить насовсем' 'Yes'; Must (-not (Test-Path 'Z:\сетевой.mkv')) "остался; $($r.W); $($r.M)"; Must ($r.Q -like '*корзины нет*') $r.Q; Must ($r.M -like 'Убрано: 1*') "итог: $($r.M)"; "$($r.Q) >> Windows: $($r.W) >> $($r.M)"
+    Find 'Z:\'; $r = Try-Delete 'Z:\сетевой.mkv' 'Удалить насовсем' 'Yes'; Must (-not (Test-Path 'Z:\сетевой.mkv')) "остался; $($r.W); $($r.M)"; Must ($r.Q -match 'орзины (здесь )?нет') $r.Q; Must ($r.M -like 'Убрано: 1*') "итог: $($r.M)"; "$($r.Q) >> Windows: $($r.W) >> $($r.M)"
 }
 Finish
