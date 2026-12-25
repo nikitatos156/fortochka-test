@@ -37,8 +37,8 @@ Check 'Диск: как у Windows' {
 }
 Load-Off
 Check 'Закрыть программу с двумя окнами' {
-    Load-On 'cpu=1', 'win=2'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); $q = Answer 'Закрыть программу'; Must ($q -like '*все окна*2*') "вопрос: $q"
-    WaitFor 'закрытие' 12 { $script:P.HasExited } | Out-Null; $m = WaitFor 'сообщение' 8 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must ($m -like '*закрыта*') $m; "$q >> $m"
+    Load-On 'cpu=1', 'win=2'; Slow; Press (Button 'Закрыть программу Проба нагрузки'); $ids = @(Get-Process FxLoad | % Id); $n = @([Fx.Win]::Tops() | ? { [int]($_ -split "`t")[2] -in $ids -and ($_ -split "`t")[1] -like 'Проба*' }).Count; $q = Answer 'Закрыть программу'; Must ($n -ge 2 -and $q -like "*все окна*$n*") "вопрос: $q; окон в Windows: $n, процессов $($ids.Count)"
+    WaitFor 'закрытие' 12 { -not (Get-Process FxLoad -ErrorAction Ignore) } | Out-Null; $m = WaitFor 'сообщение' 8 { Texts | ? { $_ -like '«Проба нагрузки»*' } | select -First 1 }; Must ($m -like '*закрыта*') $m; "$q >> $m"
 }
 Load-Off
 Check 'Программа не хочет закрываться: не убиваем' {

@@ -27,7 +27,7 @@ Check 'Компьютер занят другой копией: программ
     $f = "$env:LOCALAPPDATA\CrashDumps\fxl.dmp"; [IO.File]::WriteAllBytes($f, [byte[]]::new(3MB)); Start-Fortochka; Page 'Очистка'; $l = [IO.File]::Open("$Data\work.lock", 'OpenOrCreate', 'ReadWrite', 'None'); try { $m = Act { Press (Button 'Очистить*') } 30 } finally { $l.Dispose() }; Must ($m -like '*другая копия*') "сообщение: $m"; $m
 }
 Check 'Крестик, когда прерывать нельзя' {
-    $o = 'C:\Копия fx'; New-Item -ItemType Directory -Force $o | Out-Null; Start-Fortochka; Page 'Драйверы'; Press (Button 'Сохранить копию'); Pick-Folder $o; Close-Window (& $h); $d = WaitFor 'вопрос' 8 { Dialog }; Shot 'крестик-нельзя'; Must ('Закрыть после окончания' -in $d.Buttons) "кнопки: $($d.Buttons -join ', '); $($d.Text)"
+    $o = 'C:\Копия fx'; New-Item -ItemType Directory -Force $o | Out-Null; Start-Fortochka; Page 'Драйверы'; Press (Button 'Сохранить копию'); Pick-Folder $o; Close-Window (& $h); $d = try { WaitFor 'вопрос' 8 { Dialog } } catch { if ($script:App.HasExited) { $c = @(Get-ChildItem $o -Recurse -Filter *.inf).Count; Must ($c -eq @(pnputil /enum-drivers | Select-String 'oem\d+\.inf').Count) "программа закрылась, копия неполная: $c"; Skip "копия ($c) успела закончиться раньше крестика" }; throw }; Shot 'крестик-нельзя'; Must ('Закрыть после окончания' -in $d.Buttons) "кнопки: $($d.Buttons -join ', '); $($d.Text)"
     [void](Answer 'Закрыть после окончания'); Must $script:App.WaitForExit(180000) 'не закрылась сама'; "$($d.Text); сохранено $(@(Get-ChildItem $o -Recurse -Filter *.inf).Count)"
 }
 Finish
