@@ -1,6 +1,6 @@
 # Значки программ: появляются, не роняют программу, память и ресурсы Windows не растут при прокрутке. И снимки нового вида
 . "$PSScriptRoot/lib.ps1"
-Add-Type -Namespace Fx -Name Gui -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint kind); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);'
+Add-Type -Namespace Fx -Name Gui -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint kind);'
 $un = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; $sys = "$env:windir\System32"
 # Длинный список: 300 записей со всеми видами значков, в том числе испорченными
 [IO.File]::WriteAllBytes('C:\битый.ico', [byte[]](1..200)); [IO.File]::WriteAllText('C:\пустой.exe', '')
@@ -13,11 +13,9 @@ function Use { [GC]::Collect(); $script:App.Refresh(); $h = $script:App.Handle; 
 # Колёсиком мыши, как человек: до конца списка и обратно
 function First-Row { (All $CT::ListItem | % { $_.Current.Name } | ? { $_ -like 'Значок *' } | select -First 1) }
 function Roll($times) {
-    [void][Fx.Gui]::SetWindowPos($script:App.MainWindowHandle, [IntPtr](-1), 0, 0, 0, 0, 0x43); [void][Fx.Win]::SetForegroundWindow($script:App.MainWindowHandle)
-    # На Windows 11 поверх может лежать чужое полноэкранное окно, колёсико достаётся ему
-    $o = [uint32]0; [void][Fx.Gui]::GetWindowThreadProcessId([Fx.Gui]::WindowFromPoint((500L -shl 32) -bor 600L), [ref]$o); if ($o -ne $script:App.Id) { ShotScreen 'чужое-окно'; Say "под мышкой чужое окно: $((Get-Process -Id $o -ErrorAction Ignore).Name)" }
-    [void][Fx.Gui]::SetCursorPos(600, 500); Start-Sleep -Milliseconds 300
-    for ($i = 0; $i -lt $times; $i++) { foreach ($d in -1, 1) { foreach ($k in 1..60) { [Fx.Gui]::mouse_event(0x800, 0, 0, $d * 1200, 0); Start-Sleep -Milliseconds 40 }; if ($script:App.HasExited) { throw "программа закрылась, код $($script:App.ExitCode)" }; if ($d -eq -1) { $script:End = @(All $CT::ListItem | % { $_.Current.Name })[-1]; if ($i -eq 0) { Shot "конец-списка-$($Results.Count)" } } } }
+    # Сообщение шлём прямо окну: на Windows 11 поверх лежит служебное окно первого входа, и настоящая мышь достаётся ему
+    $at = [IntPtr]((500L -shl 16) -bor 600L); $hw = $script:App.MainWindowHandle
+    for ($i = 0; $i -lt $times; $i++) { foreach ($d in -1, 1) { foreach ($k in 1..60) { [void][Fx.Win]::PostMessage($hw, 0x20A, [IntPtr]([long]($d * 1200) -shl 16), $at); Start-Sleep -Milliseconds 40 }; if ($script:App.HasExited) { throw "программа закрылась, код $($script:App.ExitCode)" }; if ($d -eq -1) { $script:End = @(All $CT::ListItem | % { $_.Current.Name })[-1]; if ($i -eq 0) { Shot "конец-списка-$($Results.Count)" } } } }
 }
 Start-Fortochka
 Check 'Автозагрузка' { Page 'Автозагрузка'; Start-Sleep 2; Shot 'значки-автозагрузка'; Must (Switch-Of 'FxGone') 'нет строки'; 'снимок' }
