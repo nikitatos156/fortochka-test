@@ -124,7 +124,8 @@ function Answer($button) {
 function Close-Dialogs { for ($i = 0; $i -lt 5 -and (InDialog); $i++) { $d = Dialog; $b = @('Понятно', 'Отмена', 'Оставить', 'Не устанавливать', 'Не закрывать' | ? { $_ -in $d.Buttons })[0]; if (-not $b) { $b = $d.Buttons[0] }; Say "закрываю вопрос: $($d.Text)"; [void](Answer $b) } }
 # Полоски внутри строк списка и карточек дисков это не ход работы
 function InList($e) { $w = [Windows.Automation.TreeWalker]::ControlViewWalker; for ($i = 0; $i -lt 4 -and $e; $i++) { $e = $w.GetParent($e); if ($e -and $e.Current.ControlType -in $CT::ListItem, $CT::Button) { return $true } }; $false }
-function Busy { (All $CT::ProgressBar | ? { -not $_.Current.IsOffscreen -and -not (InList $_) }).Count -gt 0 }
+# Список в эту секунду перестраивается: UI Automation может ответить ошибкой, это значит «ещё занято»
+function Busy { try { (All $CT::ProgressBar | ? { -not $_.Current.IsOffscreen -and -not (InList $_) }).Count -gt 0 } catch { $true } }
 # Ждёт конца работы. Возвращает текст вопроса, если программа что-то спросила
 function Idle($sec = 60) {
     Start-Sleep -Milliseconds 500; $t = [Diagnostics.Stopwatch]::StartNew(); $calm = 0
