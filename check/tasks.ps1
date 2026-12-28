@@ -9,12 +9,12 @@ Reg '\' 'FxНет программы' (New-ScheduledTaskAction -Execute 'C:\не
 Reg '\' 'FxПеременная' (New-ScheduledTaskAction -Execute '%windir%\System32\cmd.exe') $null
 Reg '\' 'FxВыключено' $act $day; Disable-ScheduledTask -TaskName 'FxВыключено' | Out-Null
 Reg '\Microsoft\FxСистема\' 'FxЧужое' $act $day
-$win = { @(Get-ScheduledTask | ? { $_.TaskPath -notlike '\Microsoft\*' -and $_.TaskPath -notlike '\Fortochka\*' }) }
+$theirs = { @(Get-ScheduledTask | ? { $_.TaskPath -notlike '\Microsoft\*' -and $_.TaskPath -notlike '\Fortochka\*' }) }
 function State($n) { "$((Get-ScheduledTask -TaskName $n).State)" }
 function Detail($n) { $t = Texts; $t[[array]::LastIndexOf($t, $n) + 1] }
 Start-Fortochka; Page 'Автозагрузка'; Start-Sleep 1; Shot 'задания'; $t = Texts; Say "ТЕКСТ :: $($t -join ' / ')"
 Check 'Список совпадает с Планировщиком, заданий Windows в нём нет' {
-    $s = @(All $null | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | % { $_.Current.Name }); $w = & $win; $no = @($w | ? { $_.TaskName -notin $s } | % { $_.TaskPath + $_.TaskName }); Must ($no.Count -eq 0) "не показаны: $($no -join ', ')"
+    $s = @(All $null | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | % { $_.Current.Name }); $w = & $theirs; $no = @($w | ? { $_.TaskName -notin $s } | % { $_.TaskPath + $_.TaskName }); Must ($no.Count -eq 0) "не показаны: $($no -join ', ')"
     $i = [array]::IndexOf($t, 'Задания программ'); $ms = @(Get-ScheduledTask -TaskPath '\Microsoft\*' | % TaskName); $own = @($w | % TaskName); $bad = @($t[($i + 2)..($t.Count)] | ? { $_ -in $ms -and $_ -notin $own }); Must ($bad.Count -eq 0) "показаны задания Windows: $($bad -join ', ')"; "$($w.Count): $(($w | % { $_.TaskPath + $_.TaskName }) -join ', ')"
 }
 Check 'Когда запускается и чьё' {

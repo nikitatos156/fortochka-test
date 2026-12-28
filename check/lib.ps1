@@ -85,7 +85,11 @@ function WaitFor($wfWhat, $wfSec, [scriptblock]$wfBody) {
 function Start-Fortochka([string[]]$more = @()) {
     if ($script:App -and -not $script:App.HasExited) { $script:App.Kill(); $script:App.WaitForExit() }
     $script:App = Start-Process $Exe -ArgumentList (@('--software') + $more) -PassThru
-    WaitFor 'окно программы' 120 { $script:App.Refresh(); $script:App.MainWindowHandle -ne 0 } | Out-Null
+    try { WaitFor 'окно программы' 120 { $script:App.Refresh(); $script:App.MainWindowHandle -ne 0 } | Out-Null }
+    catch {
+        $a = $script:App; Say "ОКНА НЕТ: вышла $($a.HasExited), код $(if ($a.HasExited) { $a.ExitCode }), процессор $(if (-not $a.HasExited) { "$($a.TotalProcessorTime.TotalSeconds) с, память $([int]($a.WorkingSet64 / 1MB)) МБ, потоков $($a.Threads.Count): $(($a.Threads | group WaitReason | % { "$($_.Name)=$($_.Count)" }) -join ' ')" })"
+        Say "  окна: $([Fx.Win]::Tops() -join ' | ')"; Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction Ignore | select -First 5 | % { Say "  журнал: $($_.ProviderName): $($_.Message)" }; Get-Process | sort CPU -Descending | select -First 6 | % { Say "  $($_.Name): $([int]$_.CPU) с" }; ShotScreen 'нет-окна'; Emit-Shots; throw
+    }
     $script:Win = $AE::FromHandle($script:App.MainWindowHandle)
     [void][Fx.Win]::MoveWindow($script:App.MainWindowHandle, 0, 0, 1020, 730, $true)
     WaitFor 'разделы' 60 { (All $CT::ListItem).Count -ge 9 } | Out-Null

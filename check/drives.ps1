@@ -14,9 +14,9 @@ Check 'Обзор предупреждает, когда мало места н�
     $i = [array]::IndexOf($t, "Диск $l"); Must ($i -ge 0) "нет предупреждения: $($t -join ' / ')"; $r = $t[$i..($i + 2)] -join ' / '; Must ($r -like '*Мало места*') $r; $r
 }
 Check 'F5 в «Месте на диске» обновляет карточки' { Page 'Место на диске'; $a = (& $cards) -like "*Диск $l*"; Remove-Item "${l}:\полный.bin"; Key 0x74; $b = WaitFor 'новые цифры' 15 { $x = (& $cards) -like "*Диск $l*"; if ("$x" -ne "$a") { $x } }; "$a → $b" }
-Page 'Обслуживание'; $name = 'Какой диск проверять и оптимизировать'
+Page 'Обслуживание'; $pick = 'Какой диск проверять и оптимизировать'
 Check 'Выбор диска в «Обслуживании»' {
-    Must (Texts | ? { $_ -eq 'Оптимизировать диск C' }) 'сначала должен быть выбран C'; $cb = WaitFor 'список дисков' 10 { One $CT::ComboBox $name }; $p = $cb.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $p.Expand(); Start-Sleep 1; Shot 'выбор-диска'
+    Must (Texts | ? { $_ -eq 'Оптимизировать диск C' }) 'сначала должен быть выбран C'; $cb = WaitFor 'список дисков' 10 { One $CT::ComboBox $pick }; $p = $cb.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $p.Expand(); Start-Sleep 1; Shot 'выбор-диска'
     $it = @(All $CT::ListItem "Диск $l") + @($AE::RootElement.FindAll('Children', [Windows.Automation.PropertyCondition]::new($AE::ProcessIdProperty, $script:App.Id)) | % { All $CT::ListItem "Диск $l" $_ }) | select -First 1
     if ($it) { Press $it; try { $p.Collapse() } catch { } } else { $p.Collapse(); $cb.SetFocus(); foreach ($i in 1..9) { if (Texts | ? { $_ -eq "Оптимизировать диск $l" }) { break }; Key 0x28; Start-Sleep -Milliseconds 300 } }
     WaitFor "задачи диска $l" 10 { Texts | ? { $_ -eq "Проверить диск $l на ошибки" } } | Out-Null; Shot 'обслуживание-второй'; "выбран $l, способ: $(if ($it) {'список'} else {'клавиатура'})"
