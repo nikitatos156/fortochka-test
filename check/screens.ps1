@@ -4,7 +4,7 @@ Check 'Запуск' { $t = [Diagnostics.Stopwatch]::StartNew(); Start-Fortochka
 $pages = @(All $CT::ListItem | % { $_.Current.Name })
 Say "Разделы: $($pages -join ', ')"
 Check 'Экранный диктор: понятные имена разделов и кнопок' { $bad = @(All $CT::ListItem) + @(All $CT::Button) | % { $_.Current.Name } | ? { -not $_ -or $_ -match 'Avalonia|Fortochka\.|NavItem' } | % { "$_"[0..60] -join '' }; Must ($bad.Count -eq 0) "диктор прочтёт: $($bad -join ' | ')"; 'есть' }
-Check 'Номер версии внизу меню' { $v = Texts | ? { $_ -like 'Версия *' }; Must ($v -eq 'Версия 2.2') "на экране: $v"; $v }
+Check 'Номер версии внизу меню' { $v = Texts | ? { $_ -like 'Версия *' }; Must ($v -eq 'Версия 2.2.1') "на экране: $v"; $v }
 $i = 0
 foreach ($p in $pages) {
     $i++

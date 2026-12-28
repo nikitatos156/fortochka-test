@@ -29,6 +29,9 @@ Check 'Занятый файл: говорим честно' {
     try { $q = Uninstall 'Занятая Проба'; $old = Texts; [void](Answer 'Убрать в корзину'); $m = WaitFor 'сообщение' 60 { if (InDialog) { "ВОПРОС: $((Dialog).Text)" } else { Texts | ? { $_ -like 'Убрано папок*' -or $_ -like 'Папки в корзине*' } | select -First 1 } }; Shot 'занятая'; Close-Dialogs } finally { $h.Dispose() }
     Must (Test-Path "$($d[0])\внутри\данные.bin") 'занятый файл пропал'; Must ($m -notlike 'Папки в корзине*') "неправда: $m"; $m
 }
+Check 'Папку убрали, пока вопрос открыт: программа говорит правду' {
+    $d = Fill "$pd\Исчезающая Проба"; App 'FxG' 'Исчезающая Проба' ''; $q = Uninstall 'Исчезающая Проба'; Must (InDialog) "вопроса нет: $q"; Remove-Item $d -Recurse -Force; $old = Texts; $n = & $bin; [void](Answer 'Убрать в корзину'); $m = WaitFor 'сообщение' 60 { if (InDialog) { "ВОПРОС: $((Dialog).Text)" } else { @(Texts | ? { $_ -notin $old -and $_ -notlike 'Убираю*' }) -join ' / ' } }; Close-Dialogs; Must ((& $bin) -eq $n) 'в корзине что-то появилось'; Must ($m -notlike 'Папки в корзине*') "неправда: $m"; $m
+}
 Check 'Общую папку, чужую папку внутри и ссылку не предлагаем' {
     App 'FxD' 'Общая Проба' $pf; $o = Fill "$pd\Общая Проба"; App 'FxD2' 'Жилец' (Fill "$o\Жилец"); New-Item -ItemType Junction "$lo\Общая Проба" -Target 'C:\Проба' | Out-Null; $q = Uninstall 'Общая Проба'; if (InDialog) { Shot 'лишнее'; Close-Dialogs; throw "предложено: $q" }; Must (Test-Path $unexe) 'пропала папка за ссылкой'; $q
 }
