@@ -15,7 +15,8 @@ function Snap {
         'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'HKCU:\Control Panel\Desktop\WindowMetrics', 'HKCU:\Control Panel\Desktop',
         'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection',
         'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy', 'HKCU:\Software\Policies\Microsoft\Windows\Explorer', 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh', 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32',
-        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced') {
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement',
+        'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings', 'HKCU:\Control Panel\Mouse', 'HKCU:\Control Panel\Accessibility\StickyKeys') {
         $r = Get-Item $k -ErrorAction Ignore
         if ($r) { foreach ($v in $r.GetValueNames()) { $x = $r.GetValue($v, $null, 'DoNotExpandEnvironmentNames'); $s["$k\$v"] = "$($r.GetValueKind($v)) " + ($x -join ',') } }
     }

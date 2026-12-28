@@ -117,9 +117,9 @@ function Answer($button) {
     $b = WaitFor "кнопка «$button» в вопросе" 20 { if (InDialog) { All $CT::Button $button | ? { $_.Current.IsEnabled } | select -Last 1 } }
     $t = (Dialog).Text; Press $b; Start-Sleep -Milliseconds 400; $t
 }
-function Close-Dialogs { for ($i = 0; $i -lt 5 -and (InDialog); $i++) { $d = Dialog; $b = @('Понятно', 'Отмена', 'Не устанавливать', 'Не закрывать' | ? { $_ -in $d.Buttons })[0]; if (-not $b) { $b = $d.Buttons[0] }; Say "закрываю вопрос: $($d.Text)"; [void](Answer $b) } }
-# Полоски внутри строк списка («Чем занято место») это не ход работы
-function InList($e) { $w = [Windows.Automation.TreeWalker]::ControlViewWalker; for ($i = 0; $i -lt 4 -and $e; $i++) { $e = $w.GetParent($e); if ($e -and $e.Current.ControlType -eq $CT::ListItem) { return $true } }; $false }
+function Close-Dialogs { for ($i = 0; $i -lt 5 -and (InDialog); $i++) { $d = Dialog; $b = @('Понятно', 'Отмена', 'Оставить', 'Не устанавливать', 'Не закрывать' | ? { $_ -in $d.Buttons })[0]; if (-not $b) { $b = $d.Buttons[0] }; Say "закрываю вопрос: $($d.Text)"; [void](Answer $b) } }
+# Полоски внутри строк списка и карточек дисков это не ход работы
+function InList($e) { $w = [Windows.Automation.TreeWalker]::ControlViewWalker; for ($i = 0; $i -lt 4 -and $e; $i++) { $e = $w.GetParent($e); if ($e -and $e.Current.ControlType -in $CT::ListItem, $CT::Button) { return $true } }; $false }
 function Busy { (All $CT::ProgressBar | ? { -not $_.Current.IsOffscreen -and -not (InList $_) }).Count -gt 0 }
 # Ждёт конца работы. Возвращает текст вопроса, если программа что-то спросила
 function Idle($sec = 60) {
@@ -165,6 +165,15 @@ function InRow($text, $type, $name) {
 }
 function Switch-Of($title) { WaitFor "переключатель «$title»" 15 { @($AE::RawViewCondition) | Out-Null; All $null $title | ? { $p = $null; $_.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p) } | select -First 1 } }
 function IsOn($sw) { $sw.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
+# Клавиша прямо окну программы: настоящую может забрать чужое окно
+function Key($vk) { foreach ($m in 0x100, 0x101) { [void][Fx.Win]::PostMessage($script:App.MainWindowHandle, $m, [IntPtr]$vk, [IntPtr]$(if ($m -eq 0x100) { 1L } else { 0xC0000001L })); Start-Sleep -Milliseconds 60 } }
+# Второй диск: файл VHD, который Windows подключает как настоящий
+function Add-Disk($letter, $mb = 600) {
+    $f = "C:\fx-$letter.vhd"; $s = "create vdisk file=$f maximum=$mb type=expandable`r`nselect vdisk file=$f`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=ntfs label=Proba quick`r`nassign letter=$letter"
+    [IO.File]::WriteAllText('C:\fx-dp.txt', $s); $o = diskpart /s C:\fx-dp.txt | Out-String; WaitFor "диск $letter" 40 { Test-Path "${letter}:\" } | Out-Null; Say "  подключён диск $letter"
+}
+function Remove-Disk($letter) { [IO.File]::WriteAllText('C:\fx-dp.txt', "select vdisk file=C:\fx-$letter.vhd`r`ndetach vdisk"); diskpart /s C:\fx-dp.txt | Out-Null; WaitFor "отключение диска $letter" 40 { -not (Test-Path "${letter}:\") } | Out-Null }
+function Free-Letter { 'R', 'S', 'T', 'V' | ? { -not (Test-Path "${_}:\") } | select -First 1 }
 function Journal { if (Test-Path "$Data\journal.jsonl") { Get-Content "$Data\journal.jsonl" -Encoding utf8 | % { $_ | ConvertFrom-Json } } }
 
 # Раскрывает сворачиваемый блок

@@ -15,7 +15,7 @@ Check 'Крестик во время проверки, которую можн�
     Start-Fortochka; Page 'Обслуживание'; Press (InRow 'Проверить системные файлы' $CT::Button 'Запустить'); Start-Sleep 5; Close-Window (& $h); $d = WaitFor 'вопрос' 10 { Dialog }; Must ('Остановить и закрыть' -in $d.Buttons) "кнопки: $($d.Buttons -join ', '); $($d.Text)"; Shot 'крестик-поиск'
     [void](Answer (@($d.Buttons | ? { $_ -like 'Не *' })[0])); Start-Sleep 1; Must (-not $script:App.HasExited) 'закрылась после отказа'; Close-Window (& $h); [void](Answer 'Остановить и закрыть'); Must $script:App.WaitForExit(60000) 'не закрылась'; "$($d.Text); код $($script:App.ExitCode)"
 }
-Check 'Крестик во время простого подсчёта закрывает сразу' { Start-Fortochka; Page 'Место на диске'; Press (Button 'Посчитать весь диск'); Start-Sleep 2; Close-Window (& $h); Must $script:App.WaitForExit(15000) 'не закрылась'; "код $($script:App.ExitCode)" }
+Check 'Крестик во время простого подсчёта закрывает сразу' { Start-Fortochka; Page 'Место на диске'; Press (Button 'Посчитать папки: Диск C*'); Start-Sleep 2; Close-Window (& $h); Must $script:App.WaitForExit(15000) 'не закрылась'; "код $($script:App.ExitCode)" }
 Check 'Пока идёт работа, --clean ждёт своей очереди' {
     Start-Fortochka; [void](Long-Work); $f = "$env:LOCALAPPDATA\CrashDumps\fxw.dmp"; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllBytes($f, [byte[]]::new(1MB))
     $p = Start-Process $Exe '--clean' -PassThru; Start-Sleep 15; Must (Test-Path $f) 'чистит одновременно с окном'; Must (-not $p.HasExited) 'не дождалась'; End-Work; Must $p.WaitForExit(90000) 'не закончила после освобождения'; Must (-not (Test-Path $f)) 'не очистила'; "очистила после окончания работы, код $($p.ExitCode)"

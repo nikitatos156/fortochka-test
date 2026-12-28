@@ -17,6 +17,10 @@ if ($edge) { Start-Process $edge '--no-first-run', 'https://github.com/actions';
 
 Start-Fortochka
 Check 'Обзор предупреждает об открытом Edge' { Must $edge 'Edge не найден'; $t = Texts | ? { $_ -like '*закройте*' }; Must $t 'предупреждения нет'; "$t" }
+Check 'Нажать на размер: видно, какие папки удалятся' {
+    Page 'Очистка'; Press (Button 'Что удалится: Временные файлы*'); $q = (WaitFor 'список папок' 30 { Dialog }).Text; Shot 'что-удалится'; Close-Dialogs
+    Must ($q -like "*$tmp\проверка*") "нет папки со старым файлом: $q"; Must ($q -notlike '*Важное*' -and $q -notlike '*ссылка на документы*') "показана чужая папка: $q"; Must (Test-Path $a) 'просмотр удалил файл'; Page 'Обзор'; $q
+}
 Check 'Очистка из Обзора при открытом Edge' {
     $m = Act { Press (Button 'Очистить*') } 180; Shot 'очистка-обзор'
     Must (-not (Test-Path $a)) 'старый файл остался'; Must (-not (Test-Path $win)) 'C:\Windows\Temp не очищен'; Must (-not (Test-Path $dump)) 'дамп остался'
