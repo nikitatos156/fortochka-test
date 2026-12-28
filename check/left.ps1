@@ -1,10 +1,10 @@
 # Папки, которые остались после удаления программы: что предлагаем, «Оставить» и «Убрать в корзину»
 . "$PSScriptRoot/lib.ps1"
-$un = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; $exe = 'C:\Проба\FxUn.exe'; New-Item -ItemType Directory -Force 'C:\Проба' | Out-Null
+$un = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; $unexe = 'C:\Проба\FxUn.exe'; New-Item -ItemType Directory -Force 'C:\Проба' | Out-Null
 # Деинсталлятор, который убирает только запись о программе, а с «нет» не делает ничего
 [IO.File]::WriteAllText("$env:TEMP\fxun.cs", 'static class P { static void Main(string[] a) { if (a.Length == 1) Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + a[0], false); System.Threading.Thread.Sleep(700); } }')
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$exe" "$env:TEMP\fxun.cs" | Out-Null
-function App($key, $name, $folder, $more = '') { New-Item "$un\$key" -Force | Out-Null; Set-ItemProperty "$un\$key" DisplayName $name; Set-ItemProperty "$un\$key" Publisher 'Проба ООО'; Set-ItemProperty "$un\$key" UninstallString "`"$exe`" $key$more"; if ($folder) { Set-ItemProperty "$un\$key" InstallLocation $folder } }
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$unexe" "$env:TEMP\fxun.cs" | Out-Null
+function App($key, $name, $folder, $more = '') { New-Item "$un\$key" -Force | Out-Null; Set-ItemProperty "$un\$key" DisplayName $name; Set-ItemProperty "$un\$key" Publisher 'Проба ООО'; Set-ItemProperty "$un\$key" UninstallString "`"$unexe`" $key$more"; if ($folder) { Set-ItemProperty "$un\$key" InstallLocation $folder } }
 function Fill($d, $mb = 1) { New-Item -ItemType Directory -Force "$d\внутри" | Out-Null; [IO.File]::WriteAllBytes("$d\внутри\данные.bin", [byte[]]::new($mb * 1MB)); $d }
 $pf = $env:ProgramFiles; $pd = $env:ProgramData; $ro = $env:APPDATA; $lo = $env:LOCALAPPDATA
 $bin = { (New-Object -ComObject Shell.Application).Namespace(10).Items().Count }
@@ -30,7 +30,7 @@ Check 'Занятый файл: говорим честно' {
     Must (Test-Path "$($d[0])\внутри\данные.bin") 'занятый файл пропал'; Must ($m -notlike 'Папки в корзине*') "неправда: $m"; $m
 }
 Check 'Общую папку, чужую папку внутри и ссылку не предлагаем' {
-    App 'FxD' 'Общая Проба' $pf; $o = Fill "$pd\Общая Проба"; App 'FxD2' 'Жилец' (Fill "$o\Жилец"); New-Item -ItemType Junction "$lo\Общая Проба" -Target 'C:\Проба' | Out-Null; $q = Uninstall 'Общая Проба'; if (InDialog) { Shot 'лишнее'; Close-Dialogs; throw "предложено: $q" }; Must (Test-Path $exe) 'пропала папка за ссылкой'; $q
+    App 'FxD' 'Общая Проба' $pf; $o = Fill "$pd\Общая Проба"; App 'FxD2' 'Жилец' (Fill "$o\Жилец"); New-Item -ItemType Junction "$lo\Общая Проба" -Target 'C:\Проба' | Out-Null; $q = Uninstall 'Общая Проба'; if (InDialog) { Shot 'лишнее'; Close-Dialogs; throw "предложено: $q" }; Must (Test-Path $unexe) 'пропала папка за ссылкой'; $q
 }
 Check 'Программа не удалилась: о папках не спрашиваем' { [void](Fill "$pd\Упрямая Проба"); App 'FxE' 'Упрямая Проба' "$pd\Упрямая Проба" ' нет'; $q = Uninstall 'Упрямая Проба'; if (InDialog) { Close-Dialogs; throw "спросила: $q" }; Must (Test-Path "$pd\Упрямая Проба") 'папка пропала'; $q }
 Check 'Папок не осталось: только сообщение' { App 'FxF' 'Чистая Проба' "$pf\Чистая Проба"; $q = Uninstall 'Чистая Проба'; if (InDialog) { Close-Dialogs; throw $q }; Must ($q -like '*удалена*') $q; $q }

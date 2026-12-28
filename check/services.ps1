@@ -52,7 +52,8 @@ foreach ($t in @($changed.Keys)) {
         (Changes $a (Snap)) -join '; '
     }
 }
-Check 'После возврата всё как до программы' { Start-Sleep 4; $d = Changes $before (Snap); Must ($d.Count -eq 0) ($d -join '; '); 'службы, реестр и питание совпали' }
+# Удалённый реестр Windows сама останавливает без дела и запускает снова: сравниваем только режим запуска
+Check 'После возврата всё как до программы' { Start-Sleep 4; $z = Snap; foreach ($q in $before, $z) { $q['служба RemoteRegistry'] = "$($q['служба RemoteRegistry'])" -replace ', .*' }; $d = Changes $before $z; Must ($d.Count -eq 0) ($d -join '; '); 'службы, реестр и питание совпали' }
 Check 'Кнопка «Включить советы»' {
     Press (Button 'Включить советы*'); $q = Answer 'Включить'; $e = Idle 90; if ($e) { throw $e }
     $left = @(All $CT::Button | % { $_.Current.Name } | ? { $_ -like 'Включить советы*' }); Must ($left.Count -eq 0) "остались: $left"; Shot 'советы-включены'; "после: DiagTrack $(Svc DiagTrack); MapsBroker $(Svc MapsBroker)"

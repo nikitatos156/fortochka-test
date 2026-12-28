@@ -5,7 +5,7 @@ $d = 'C:\Проба место'; New-Item -ItemType Directory -Force "$d\Фил�
 Start-Fortochka; Page 'Место на диске'
 Check 'Посчитать папку' {
     Press (Button 'Выбрать папку'); Pick-Folder $d; $e = Idle 120; if ($e) { throw $e }; Shot 'место-папка'; $h = Texts | ? { $_ -like "$d*" } | select -First 1; Must ($h -match '6\d\d\sМБ|600') "заголовок: $h"
-    Must (-not (Texts | ? { $_ -match '\d\sГБ' })) 'посчитана папка за ссылкой'; $h
+    Must (-not (All $CT::Text | ? { $_.Current.Name -match '\d\sГБ' -and $_.Current.Name -notlike 'свободно *' })) 'посчитана папка за ссылкой'; $h
 }
 Check 'Войти в папку и вернуться' { Press (Button 'Открыть папку Фильмы'); Start-Sleep 1; $a = Texts | ? { $_ -like "$d\Фильмы*" } | select -First 1; Must ($a -match '50\d\sМБ|500') "внутри: $a"; Press (Button 'Назад'); Start-Sleep 1; Must (Texts | ? { $_ -like "$d,*" }) 'не вернулись'; $a }
 Check 'Весь диск C' {
