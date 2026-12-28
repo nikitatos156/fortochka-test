@@ -15,7 +15,7 @@ foreach ($mask in 'Mozilla Firefox*', 'ImageMagick*', 'OpenSSL*', '7-Zip*', 'Git
             while ($clock.Elapsed.TotalSeconds -lt $at) { foreach ($w in [Fx.Win]::Tops()) { $h, $title, $owner = $w -split "`t"; if ($h -in $before -or [int]$owner -eq $script:App.Id) { continue }; $b = [Fx.Win]::Buttons([IntPtr][long]$h) | ? { ($_ -split "`t")[1] -in 'Finish', 'Close', 'OK', 'Yes' } | select -First 1; if ($b) { Say "  жму «$(($b -split "`t")[1])» в окне «$title»"; [void][Fx.Win]::PostMessage([IntPtr][long](($b -split "`t")[0]), 0xF5, 0, 0) } }; Start-Sleep 1 }
             foreach ($d in $dirs) { Say "  через $at с: ${d}: $(Look $d); новые процессы: $(& $new)" }
         }
-        Answer 'Оставить' | Out-Null; ($dirs | % { "$_ при вопросе: $($first[$_]); через минуту: $(Look $_)" }) -join ' ;; '
+        Answer 'Оставить' | Out-Null; $gone = @($dirs | ? { -not (Test-Path $_) }); Must ($gone.Count -eq 0) "спросила раньше времени, деинсталлятор сам убрал: $(($gone | % { "$_ ($($first[$_]))" }) -join '; ')"; ($dirs | % { "$_ при вопросе: $($first[$_]); через минуту: $(Look $_)" }) -join ' ;; '
     }
 }
 Finish
